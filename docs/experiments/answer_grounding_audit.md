@@ -115,6 +115,16 @@ an independent-judge result. These agreement figures are not human calibration
 results. Neither tested judge is suitable for scoring or prompt comparisons
 yet.
 
+## Human-reviewed development pilot (2026-11-29)
+
+Arbaz reviewed 40 generated claims across 18 development questions using the
+interactive review tool. All 40 claims were labeled `supported`; all 18 answers
+were therefore labeled fully supported. This is a small, single-reviewer pilot
+on development data, not a held-out estimate or independent validation of the
+answer model. The result does not calibrate an automated judge. The timestamped
+summary was generated from the local review file; source passages and individual
+judgments remain local.
+
 ## Collect claims for review
 
 Start the local API, then collect verified, answerable questions from the dev
