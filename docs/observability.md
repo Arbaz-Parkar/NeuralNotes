@@ -55,3 +55,13 @@ $env:NEURALNOTES_OTEL_EXPORTER_ENDPOINT = "http://127.0.0.1:4318/v1/traces"
 
 Open `http://127.0.0.1:16686` and search for the `neuralnotes` service. Request
 and trace spans do not include query or document text.
+
+## Verified Jaeger trace
+
+On 29 November 2026, a successful `POST /v1/answer` request was found in the
+local Jaeger UI by its `X-Trace-ID`. The trace contained seven spans under the
+`neuralnotes` service, including the HTTP request, FastAPI endpoint, retrieval,
+generation, and response serialization. In this local run, retrieval took
+about 614 ms and the full request took about 1.2 minutes; generation accounted
+for nearly all of that time. These are observations from one local-model
+request, not benchmark latency results.
