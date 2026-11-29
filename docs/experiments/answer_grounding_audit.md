@@ -129,14 +129,30 @@ python -m neuralnotes.evaluation.grounding_collect `
     --output .\data\processed\evaluations\grounding\dev-review.jsonl
 ```
 
-Review each claim against only its listed citation passages. Fill in `label`,
-`reviewer`, and `note` in every JSONL row before passing the file to the report
-command. The collector does not assign labels. It saves completed claim rows as
-each query finishes and reports failed query IDs in the summary, so successful
-answers remain available if some requests fail. Use a filename ending in
-`.jsonl`, such as `dev-review.jsonl`; malformed output paths are rejected before
-any model calls. Collection on the test split is reserved for a final evaluation
-after the prompt and protocol are fixed.
+Review each claim against only its listed citation passages. The collector does
+not assign labels. It saves completed claim rows as each query finishes and
+reports failed query IDs in the summary, so successful answers remain available
+if some requests fail. Use a filename ending in `.jsonl`, such as
+`dev-review.jsonl`; malformed output paths are rejected before any model calls.
+Collection on the test split is reserved for a final evaluation after the prompt
+and protocol are fixed.
+
+Use the interactive reviewer to avoid editing the collection JSONL directly:
+
+```powershell
+python -m neuralnotes.evaluation.grounding_review `
+    --input .\data\processed\evaluations\grounding\dev-review.jsonl `
+    --output .\data\processed\evaluations\grounding\dev-human-review.jsonl `
+    --reviewer Arbaz
+```
+
+For each claim, choose `s` (supported), `p` (partially supported), `u`
+(unsupported), or `v` (unverifiable). Non-supported judgments require a short
+note. Enter `q` to stop; each completed judgment is saved immediately. Running
+the same command again skips claims already reviewed by that reviewer and
+resumes at the next one. The tool displays the question, claim, and cited source
+text but does not suggest a label. Use a pseudonymous reviewer id instead of
+`Arbaz` if the review file will be shared publicly.
 
 ## Summarize an audit
 
