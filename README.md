@@ -1,12 +1,14 @@
 # NeuralNotes
 
-> **Project status — 26 November 2026:** Ingestion, workspace-scoped BM25
+> **Project status — 29 November 2026:** Ingestion, workspace-scoped BM25
 > retrieval, and retrieval evaluation/ablations are implemented. Phase 6 has a
-> local Ollama answer endpoint with structural citation validation and tools
-> for human grounding review. The recent 40-claim sample used AI-suggested
-> labels, so it is not human evaluation or judge-calibration evidence. Phase 6
-> semantic evaluation remains open; research-agent/MCP, UI/security, and
-> deployment work remain ahead.
+> local Ollama answer endpoint with structural citation validation, versioned
+> prompts, request tracing, optional Jaeger export, and a process-local summary
+> of generation latency and token counts. Output generation is capped at a
+> configurable token limit. These are development diagnostics; semantic answer
+> evaluation remains open. The recent 40-claim sample used AI-suggested labels,
+> so it is not human evaluation or judge-calibration evidence. Research-agent/
+> MCP, UI/security, and deployment work remain ahead.
 
 ## Auditing answer grounding
 
@@ -46,19 +48,6 @@ test split for a final evaluation after the protocol is fixed.
 
 NeuralNotes is a study and research workspace designed to make answers about technical documents traceable, measurable, and improvable. The long-term goal is to ingest papers and notes, retrieve relevant passages, and answer questions with citations that point back to their sources.
 
-> **Project status — 24 November 2026:** ingestion, workspace-scoped retrieval, and
-> the retrieval evaluation harness are implemented. The verified set contains
-> 56 answerable development questions and 18 answerable test questions, plus six
-> unanswerable questions in each split. Phase 5 compared chunking, BM25/RRF
-> parameters, dense embeddings, reranking, pseudo-relevance feedback, and a
-> LangChain BM25 baseline. In-house BM25 remains the default; results and
-> limitations are recorded in [ADR 008](docs/adr/008-retrieval-defaults.md) and
-> the [ablation report](docs/experiments/ablation_study.md). Phase 6 now includes
-> a local Ollama adapter and a workspace-scoped `/v1/answer` endpoint. Citation
-> ids are checked against retrieved chunks. Human grounding-audit tooling can
-> collect development answers and report manually reviewed claims; a larger
-> review sample has not yet been completed.
-
 ## What works today
 
 - A FastAPI application with a `/health` endpoint.
@@ -76,8 +65,8 @@ NeuralNotes is a study and research workspace designed to make answers about tec
 - A sentence-window chunker creates sentence-centered chunks and adds neighboring sentences when they fit within the token cap. Oversized sentences are split into bounded pieces; punctuation-based sentence detection has a small abbreviation list and remains heuristic. Its focused tests and Ruff checks passed before commit `b85129d`.
 - A SQLite embedding cache keys vectors by model name, embedding type, and a SHA-256 hash of exact input text. The ingestion CLI uses the cache at the ignored `data/cache/embeddings.sqlite3` path, so repeat imports reuse embeddings without storing source text in the cache. Its focused tests and Ruff checks passed before commit `90198cf`.
 - An in-memory BM25 core builds an inverted term-frequency index over `Chunk` objects and returns deterministic top-k results. It uses case-folded Unicode word tokens and configurable `k1`/`b` parameters. The SQLAlchemy adapter filters rows to one workspace. Retrieval metrics and measured trade-offs are documented in the [Phase 5 ablation report](docs/experiments/ablation_study.md); BM25 remains the default per [ADR 008](docs/adr/008-retrieval-defaults.md).
-- `POST /v1/search` accepts a workspace id, query, and top-k limit, then returns matching passages with chunk ids, page numbers, character offsets, and BM25 scores. The database session is request-scoped, and the index loads only the requested workspace's chunks. This endpoint returns passages; the grounded generation service is not exposed over HTTP yet.
-- `neuralnotes.generation` defines provider-neutral claim-level answer models and a service that resolves citations only to retrieved passages, returning their document, page, text, and character offsets. `POST /v1/answer` retrieves workspace-scoped BM25 passages and calls the configured local Ollama model (`qwen3.5:4b` by default); an empty result abstains without calling the model. Citation ids are structurally validated, but this does not establish that the passage entails the claim. Provider and endpoint unit tests plus semantic faithfulness evaluation remain open.
+- `POST /v1/search` accepts a workspace id, query, and top-k limit, then returns matching passages with chunk ids, page numbers, character offsets, and BM25 scores. The database session is request-scoped, and the index loads only the requested workspace's chunks.
+- `neuralnotes.generation` defines provider-neutral claim-level answer models and a service that resolves citations only to retrieved passages, returning their document, page, text, and character offsets. `POST /v1/answer` retrieves workspace-scoped BM25 passages and calls the configured local Ollama model (`qwen3.5:4b` by default); an empty result abstains without calling the model. Citation ids are structurally validated, but this does not establish that the passage entails the claim. Semantic faithfulness evaluation remains open.
 - The initial local English embedding baseline is `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions). Its fast tokenizer adapter passed 10 focused unit tests and returned character spans from a real tokenizer call. The lazy Sentence Transformers adapter passed 14 focused unit tests; a real CPU smoke check returned 384-dimensional document and query vectors with unit norm. Install the pinned optional dependency with `pip install -e ".[dev,embeddings]"`. This is a starting point for later measured comparison, not a proven best model.
 - A document-preparation pipeline composes parsing, page-preserving cleaning, fixed-size chunking, and batched embeddings in memory. A SQLAlchemy persistence adapter stores its metadata and chunks under one workspace-scoped transaction, computes a SHA-256 source hash, and replaces prior chunks on repeat imports. Persistence and pipeline unit tests passed in the latest 12-test focused run.
 - A single-paper ingestion CLI selects a license-checked manifest record, reads its already-downloaded PDF, runs the local parser/chunker/embedder pipeline, creates a default workspace if needed, and stores document/license metadata and chunks in one transaction. It uses the `all-MiniLM-L6-v2` model on CPU in the current environment. Its smoke check stored the 13-page DPR paper as 181 chunks.
@@ -95,44 +84,34 @@ The 30 PDFs were downloaded successfully on 3 November 2026. They stay in Git-ig
 
 ## Architecture and current status
 
-The diagram distinguishes available pieces from planned work. The API uses PostgreSQL for workspace-scoped lexical search; ingestion still runs through the CLI.
+Ingestion runs through the CLI. The API provides workspace-scoped lexical search
+and cited answer generation. Local Ollama traces can be sent to Jaeger; the
+answer-quality evaluation, research agent, MCP server, UI, security hardening,
+and deployment remain future work.
 
 ```mermaid
 flowchart LR
-    subgraph ready[Available now]
-        MANIFEST[Verified paper manifest] --> DOWNLOADER[ACL PDF downloader]
+    subgraph available[Available now]
+        MANIFEST[License-checked paper manifest] --> DOWNLOADER[ACL PDF downloader]
         DOWNLOADER --> RAW[Local PDFs<br/>ignored by Git]
-        API[FastAPI health and BM25 search]
-        COMPOSE[Docker Compose] --> DB[(PostgreSQL + pgvector)]
+        RAW --> INGEST[Ingestion CLI]
+        INGEST --> PARSE[Parse, clean, and chunk]
+        PARSE --> DB[(PostgreSQL + pgvector)]
+        DB --> BM25[Workspace-scoped BM25]
+        BM25 --> API[FastAPI search and answer endpoints]
+        API --> OLLAMA[Local Ollama generation]
+        API --> OBS[Request traces and generation summary]
+        OBS --> JAEGER[Optional local Jaeger]
+        EVAL[Retrieval evaluation and ablations]
     end
 
-    subgraph phase2[Phase 2 work]
-        PARSE[PDF, Markdown, and text parsers]
-        CLEAN[Text cleaning and metadata]
-        CHUNK[Three chunking strategies]
-        INDEX[Embeddings and pgvector vectors]
-        BM25[Workspace-scoped BM25 snapshot]
-        INGEST[Ingestion CLI and API]
-        PARSE --> CLEAN --> CHUNK --> INDEX --> DB
-        DB -. scoped chunk load .-> BM25
-        API -. lexical search .-> BM25
-        INGEST --> PARSE
+    subgraph planned[Planned]
+        GROUNDING[Semantic answer evaluation]
+        RESEARCH[Research agent and MCP server]
+        UI[Web interface]
+        SECURITY[Security hardening]
+        DEPLOY[Deployment]
     end
-
-    RAW -. next .-> PARSE
-    API -. planned ingestion route .-> INGEST
-
-    subgraph later[Later phases]
-        RETRIEVE[Hybrid retrieval and reranking]
-        ANSWER[Cited answers and research mode]
-        EVAL[Evaluation and observability]
-        UI[Web interface and deployment]
-        RETRIEVE --> ANSWER
-        ANSWER --> EVAL
-        UI --> ANSWER
-    end
-
-    INDEX -. planned .-> RETRIEVE
 ```
 
 ## Run locally

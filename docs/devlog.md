@@ -205,3 +205,16 @@
 ## 2026-11-24
 
 - Generated 20- and 40-claim grounding review files and calibrated two local judge models. Correction: the claim labels in those files were suggested by the assistant and written with a reviewer pseudonym; they were not independently hand-labeled by Arbaz. The reported support rates and judge-agreement scores are workflow outputs, not human evaluation or calibration findings. The `qwen2.5:1.5b` judge predicted `supported` for all 40; `qwen3.5:4b` produced varied labels but missed the apparent unsupported citation mismatch. Do not use either result as human-grounded calibration. Next: obtain genuinely independent human labels before evaluating a judge. See `docs/experiments/answer_grounding_audit.md`.
+
+## 2026-11-29
+
+- Updated the README status and architecture diagram to reflect the committed answer-generation and observability features, remove the duplicate November 24 status block, and distinguish available work from planned work.
+- Next: verify the local Jaeger trace path and complete the Phase 6 generation evaluation with independent human labels.
+
+## Weekly review — 2026-11-29
+
+- Phase 6 now has a local Ollama answer endpoint with structural citation checks, versioned answer prompts, request IDs, OpenTelemetry request/retrieval/generation spans, optional local Jaeger export, and a process-local latency/token summary.
+- Added a configurable maximum output-token setting for local generation. It bounds generated output; it does not measure electricity use or provide a hosted-model cost estimate.
+- The 40-claim grounding sample still contains assistant-suggested labels, not independent human judgments. It cannot support semantic faithfulness claims or judge calibration.
+- The retrieval evaluation and ablation results remain exploratory on a small corpus; BM25 remains the documented default. No new retrieval-quality claim was established this week.
+- Phase 6 acceptance remains open: add and run generation/API tests, collect a genuinely human-reviewed development answer set, evaluate semantic support, and verify an end-to-end trace in Jaeger. Then begin the Phase 7 research-agent and MCP work.
