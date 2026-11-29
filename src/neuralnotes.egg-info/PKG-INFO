@@ -10,6 +10,9 @@ Requires-Dist: psycopg[binary]==3.3.8
 Requires-Dist: pydantic==2.14.2
 Requires-Dist: pydantic-settings==2.16.2
 Requires-Dist: pypdf==6.21.4
+Requires-Dist: opentelemetry-api==1.45.2
+Requires-Dist: opentelemetry-exporter-otlp-proto-http==1.45.2
+Requires-Dist: opentelemetry-sdk==1.45.2
 Requires-Dist: sqlalchemy==2.1.8
 Requires-Dist: uvicorn==0.54.0
 Provides-Extra: dev
@@ -22,3 +25,6 @@ Provides-Extra: parser-eval
 Requires-Dist: pdfplumber==0.11.10; extra == "parser-eval"
 Provides-Extra: embeddings
 Requires-Dist: sentence-transformers==6.2.0; extra == "embeddings"
+Provides-Extra: langchain-baseline
+Requires-Dist: langchain-community==0.4.2; extra == "langchain-baseline"
+Requires-Dist: rank-bm25==0.2.2; extra == "langchain-baseline"
