@@ -1,6 +1,7 @@
 """Tests for the HTTP API."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 from neuralnotes.api import app, get_db_session
 from neuralnotes.db import Base, Document, Workspace
 from neuralnotes.db import Chunk as ChunkRecord
+from neuralnotes.generation.models import AnswerClaim, DraftAnswer
+from neuralnotes.generation.ollama import OllamaGenerationError
 
 
 def test_health_endpoint_returns_ok() -> None:
@@ -119,6 +122,96 @@ def test_search_endpoint_rejects_negative_minimum_score() -> None:
         )
 
     assert response.status_code == 422
+
+
+def test_answer_endpoint_returns_citations_and_observability_summary(
+    monkeypatch,
+) -> None:
+    import neuralnotes.api as api
+
+    passage = SimpleNamespace(
+        chunk_id="a" * 64,
+        document_id="paper-1",
+        text="Dense retrieval uses learned representations.",
+        page_number=1,
+        start_char=0,
+        end_char=46,
+    )
+    hit = SimpleNamespace(chunk=passage, score=1.0)
+
+    class FakeIndex:
+        def search(self, _query, *, top_k):
+            assert top_k == 5
+            return (hit,)
+
+    class FakeGenerator:
+        def __init__(self, **kwargs):
+            assert kwargs["model_name"] == api.settings.ollama_model
+
+        def generate(self, _question, _passages):
+            return DraftAnswer(
+                abstained=False,
+                claims=(
+                    AnswerClaim(
+                        text="Dense retrieval uses learned representations.",
+                        citations=(passage.chunk_id,),
+                    ),
+                ),
+            )
+
+    monkeypatch.setattr(api, "build_workspace_bm25_index", lambda *_a: FakeIndex())
+    monkeypatch.setattr(api, "OllamaAnswerGenerator", FakeGenerator)
+    monkeypatch.setattr(api, "generation_summary", lambda: {"sample_count": 1})
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/answer",
+            json={"workspace_id": str(uuid4()), "query": "How does it work?"},
+        )
+        summary = client.get("/v1/observability/summary")
+
+    assert response.status_code == 200
+    assert response.headers["X-Prompt-Version"]
+    assert response.headers["X-Request-ID"]
+    assert response.headers["X-Trace-ID"]
+    assert response.json()["claims"][0]["citations"][0]["chunk_id"] == passage.chunk_id
+    assert summary.json() == {"sample_count": 1}
+
+
+def test_answer_endpoint_maps_ollama_failure_to_service_unavailable(
+    monkeypatch,
+) -> None:
+    import neuralnotes.api as api
+
+    passage = SimpleNamespace(
+        chunk_id="c" * 64,
+        document_id="paper-1",
+        text="Evidence passage.",
+        page_number=1,
+        start_char=0,
+        end_char=17,
+    )
+
+    class EmptyIndex:
+        def search(self, *_args, **_kwargs):
+            return (SimpleNamespace(chunk=passage, score=1.0),)
+
+    class FailedGenerator:
+        def __init__(self, **_kwargs):
+            pass
+
+        def generate(self, *_args, **_kwargs):
+            raise OllamaGenerationError("Ollama offline")
+
+    monkeypatch.setattr(api, "build_workspace_bm25_index", lambda *_a: EmptyIndex())
+    monkeypatch.setattr(api, "OllamaAnswerGenerator", FailedGenerator)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/answer",
+            json={"workspace_id": str(uuid4()), "query": "Anything?"},
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Ollama offline"}
 
 
 def _add_search_chunk(
