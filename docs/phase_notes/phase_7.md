@@ -10,12 +10,14 @@ Added a workspace-scoped retrieval tool layer and a typed LangGraph workflow in 
 - `build_research_graph` plans subquestions, retrieves for each, grades evidence sufficiency, refines within a hard limit, and synthesizes an answer with citations checked against collected passages.
 - Added `OllamaResearchCallbacks` for structured planning, evidence grading, and refinement, plus synthesis through the existing grounded-answer adapter. Calls use JSON Schema output, bounded output tokens, the daily token budget, and a versioned research prompt. The callback set is injectable so graph tests do not require a running model.
 - Added `POST /v1/research` as a server-sent-events endpoint. Progress events contain step names and counts, not passage text; the final result event contains the citation-bearing answer. Provider failures are sent as a terminal error event because the HTTP response has already started streaming.
-- Persistent checkpointing, end-to-end deadlines, and real local-model validation remain future slices.
-- LangGraph 1.2.24 was installed and its `StateGraph` import verified before pinning it in `pyproject.toml`.
+- Research graphs now use PostgreSQL-backed LangGraph checkpoints. The checkpointer is initialized lazily on the first research request, creates its tables with `setup()`, and closes with the API lifespan. Each run receives a unique `thread_id`, returned in `X-Research-Thread-ID`.
+- LangGraph strict MessagePack deserialization is enabled before graph imports so PostgreSQL checkpoint data is restricted to approved types.
+- End-to-end deadlines and real local-model validation remain future slices.
+- LangGraph 1.2.24 and `langgraph-checkpoint-postgres` 3.2.1 were installed and their imports verified before pinning them in `pyproject.toml`.
 
 ## Why and trade-offs
 
-The research graph and MCP server should reuse the same narrow functions instead of implementing separate database access paths. The graph uses dependency-injected model operations so its control flow can be tested independently of Ollama. BM25 snapshots are rebuilt for each search, matching the existing `/v1/search` behavior and its current freshness trade-off.
+The research graph and MCP server should reuse the same narrow functions instead of implementing separate database access paths. The graph uses dependency-injected model operations so its control flow can be tested independently of Ollama. Checkpoints use the existing PostgreSQL database, while startup remains independent of database availability until a research run requests durable state. BM25 snapshots are rebuilt for each search, matching the existing `/v1/search` behavior and its current freshness trade-off.
 
 ## Validation
 

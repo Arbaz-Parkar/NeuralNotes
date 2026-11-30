@@ -28,6 +28,7 @@ from neuralnotes.generation import (
 from neuralnotes.generation.budget import GenerationBudgetExceeded
 from neuralnotes.generation.prompts import ACTIVE_ANSWER_PROMPT_VERSION
 from neuralnotes.logging_config import configure_logging
+from neuralnotes.research.checkpoint import ResearchCheckpointManager
 from neuralnotes.research.graph import build_research_graph
 from neuralnotes.research.ollama import OllamaResearchCallbacks
 from neuralnotes.research.prompts import RESEARCH_PROMPT_VERSION
@@ -99,9 +100,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level)
     engine = create_database_engine(settings)
     application.state.session_factory = create_database_session_factory(engine)
+    checkpoint_manager = ResearchCheckpointManager(settings.database_url)
+    application.state.research_checkpoint_manager = checkpoint_manager
     try:
         yield
     finally:
+        checkpoint_manager.close()
         engine.dispose()
 
 
@@ -239,8 +243,21 @@ def answer_workspace(
 def research_workspace(
     request: ResearchRequest,
     session: Annotated[Session, Depends(get_db_session)],
+    http_request: Request,
 ) -> StreamingResponse:
     """Stream safe research-step events and a final citation-checked report."""
+    checkpoint_manager: ResearchCheckpointManager = (
+        http_request.app.state.research_checkpoint_manager
+    )
+    try:
+        checkpointer = checkpoint_manager.get()
+    except Exception as exc:
+        logger.exception("could not initialize research checkpoint storage")
+        raise HTTPException(
+            status_code=503, detail="Research checkpoint storage is unavailable."
+        ) from exc
+
+    thread_id = str(uuid4())
     callbacks = OllamaResearchCallbacks(
         model_name=settings.ollama_model,
         base_url=settings.ollama_base_url,
@@ -255,6 +272,7 @@ def research_workspace(
         refine_questions=callbacks.refine_questions,
         synthesize_report=callbacks.synthesize_report,
         top_k=request.top_k,
+        checkpointer=checkpointer,
     )
 
     def stream_events() -> Iterator[str]:
@@ -265,7 +283,10 @@ def research_workspace(
                         "workspace_id": request.workspace_id,
                         "question": request.query,
                     },
-                    config={"recursion_limit": 30},
+                    config={
+                        "recursion_limit": 30,
+                        "configurable": {"thread_id": thread_id},
+                    },
                     stream_mode="updates",
                     version="v2",
                 ):
@@ -333,6 +354,7 @@ def research_workspace(
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
             "X-Research-Prompt-Version": RESEARCH_PROMPT_VERSION,
+            "X-Research-Thread-ID": thread_id,
         },
     )
 

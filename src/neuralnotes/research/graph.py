@@ -1,9 +1,14 @@
 """Bounded LangGraph workflow for multi-step, cited workspace research."""
 
+import os
 from collections.abc import Callable, Sequence
 from typing import TypedDict
 from uuid import UUID
 
+# LangGraph reads this setting when its checkpoint serializer is imported.
+os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -58,6 +63,7 @@ def build_research_graph(
     synthesize_report: SynthesizeReport,
     top_k: int = 5,
     max_refinements: int = DEFAULT_MAX_REFINEMENTS,
+    checkpointer: BaseCheckpointSaver | None = None,
 ):
     """Compile a bounded research graph around injected model operations.
 
@@ -169,7 +175,7 @@ def build_research_graph(
     builder.add_conditional_edges("grade", route_after_grade)
     builder.add_conditional_edges("refine", route_after_refine)
     builder.add_edge("synthesize", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
 def _normalize_questions(

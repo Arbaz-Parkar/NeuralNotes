@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-11-30
+
+- Added PostgreSQL-backed LangGraph checkpoint persistence for research runs, using the existing database URL and lazy pool initialization. Each streamed run has a unique thread id returned in `X-Research-Thread-ID`; the API closes the saver pool at shutdown.
+- Enabled strict LangGraph MessagePack deserialization before graph imports to limit checkpoint reconstruction to approved types.
+- Installed and verified `langgraph-checkpoint-postgres==3.2.1` and `PostgresSaver`; formatting, lint, and test validation are pending.
+- Next: run Ruff and the full test suite, then commit the checkpoint integration.
+
 ## Weekly review — 2026-11-01
 
 - Started Phase 1 and confirmed the repository needed its application foundation.

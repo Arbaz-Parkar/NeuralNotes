@@ -301,6 +301,7 @@ def test_research_endpoint_streams_safe_progress_and_cited_result(monkeypatch):
         def stream(self, state, *, config, stream_mode, version):
             assert state["question"] == "How does it work?"
             assert config["recursion_limit"] == 30
+            assert config["configurable"]["thread_id"]
             assert stream_mode == "updates"
             assert version == "v2"
             yield {"type": "updates", "data": {"plan": {"subquestions": ("Q?",)}}}
@@ -327,6 +328,7 @@ def test_research_endpoint_streams_safe_progress_and_cited_result(monkeypatch):
             }
 
     monkeypatch.setattr(api, "OllamaResearchCallbacks", FakeCallbacks)
+    monkeypatch.setattr(api.ResearchCheckpointManager, "get", lambda _self: object())
     monkeypatch.setattr(
         api, "build_research_graph", lambda *_args, **_kwargs: FakeGraph()
     )
@@ -339,6 +341,7 @@ def test_research_endpoint_streams_safe_progress_and_cited_result(monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["X-Research-Prompt-Version"]
+    assert response.headers["X-Research-Thread-ID"]
     retrieve_event = (
         'event: step\ndata: {"step": "retrieve", '
         '"status": "completed", "evidence_count": 1}'
@@ -375,6 +378,7 @@ def test_research_endpoint_streams_provider_error_as_safe_event(monkeypatch):
             yield  # Make this function a generator.
 
     monkeypatch.setattr(api, "OllamaResearchCallbacks", FakeCallbacks)
+    monkeypatch.setattr(api.ResearchCheckpointManager, "get", lambda _self: object())
     monkeypatch.setattr(api, "build_research_graph", lambda *_a, **_k: FailedGraph())
     with TestClient(app) as client:
         response = client.post(
