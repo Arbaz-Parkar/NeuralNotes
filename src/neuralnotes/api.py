@@ -1,5 +1,6 @@
 """HTTP API application, health check, and workspace-scoped search."""
 
+import json
 import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
@@ -8,6 +9,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -26,6 +28,9 @@ from neuralnotes.generation import (
 from neuralnotes.generation.budget import GenerationBudgetExceeded
 from neuralnotes.generation.prompts import ACTIVE_ANSWER_PROMPT_VERSION
 from neuralnotes.logging_config import configure_logging
+from neuralnotes.research.graph import build_research_graph
+from neuralnotes.research.ollama import OllamaResearchCallbacks
+from neuralnotes.research.prompts import RESEARCH_PROMPT_VERSION
 from neuralnotes.settings import Settings
 from neuralnotes.telemetry import generation_summary, tracer
 
@@ -45,6 +50,23 @@ class SearchRequest(BaseModel):
     @classmethod
     def require_non_whitespace_query(cls, value: str) -> str:
         """Reject queries that contain no searchable characters."""
+        query = value.strip()
+        if not query:
+            raise ValueError("query must contain at least one non-whitespace character")
+        return query
+
+
+class ResearchRequest(BaseModel):
+    """Input for a bounded multi-step research run in one workspace."""
+
+    workspace_id: UUID
+    query: str = Field(min_length=1, max_length=2_000)
+    top_k: int = Field(default=5, ge=1, le=10)
+
+    @field_validator("query")
+    @classmethod
+    def require_non_whitespace_query(cls, value: str) -> str:
+        """Reject research requests without a meaningful question."""
         query = value.strip()
         if not query:
             raise ValueError("query must contain at least one non-whitespace character")
@@ -211,3 +233,110 @@ def answer_workspace(
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except OllamaGenerationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/research", tags=["research"])
+def research_workspace(
+    request: ResearchRequest,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> StreamingResponse:
+    """Stream safe research-step events and a final citation-checked report."""
+    callbacks = OllamaResearchCallbacks(
+        model_name=settings.ollama_model,
+        base_url=settings.ollama_base_url,
+        timeout_seconds=settings.ollama_timeout_seconds,
+        max_output_tokens=settings.ollama_max_output_tokens,
+        daily_output_token_budget=settings.ollama_daily_output_token_budget,
+    )
+    graph = build_research_graph(
+        session,
+        plan_questions=callbacks.plan_questions,
+        grade_evidence=callbacks.grade_evidence,
+        refine_questions=callbacks.refine_questions,
+        synthesize_report=callbacks.synthesize_report,
+        top_k=request.top_k,
+    )
+
+    def stream_events() -> Iterator[str]:
+        try:
+            with tracer.start_as_current_span("research") as span:
+                for part in graph.stream(
+                    {
+                        "workspace_id": request.workspace_id,
+                        "question": request.query,
+                    },
+                    config={"recursion_limit": 30},
+                    stream_mode="updates",
+                    version="v2",
+                ):
+                    if part["type"] != "updates":
+                        continue
+                    for node_name, update in part["data"].items():
+                        event_payload: dict[str, object] = {
+                            "step": node_name,
+                            "status": "completed",
+                        }
+                        if node_name == "plan":
+                            event_payload["subquestion_count"] = len(
+                                update.get("subquestions", ())
+                            )
+                        elif node_name == "retrieve":
+                            event_payload["evidence_count"] = len(
+                                update.get("evidence", ())
+                            )
+                        elif node_name == "grade":
+                            assessment = update.get("assessment")
+                            if assessment is not None:
+                                event_payload["sufficient"] = assessment.sufficient
+                            event_payload["stop_reason"] = update.get("stop_reason")
+                        elif node_name == "refine":
+                            event_payload["subquestion_count"] = len(
+                                update.get("subquestions", ())
+                            )
+                            event_payload["refinement_count"] = update.get(
+                                "refinement_count", 0
+                            )
+                            event_payload["stop_reason"] = update.get("stop_reason")
+                        elif node_name == "synthesize":
+                            answer = update["answer"]
+                            event_payload["claim_count"] = len(answer.claims)
+                            event_payload["abstained"] = answer.abstained
+                            span.set_attribute("research.abstained", answer.abstained)
+                            span.set_attribute(
+                                "research.claim_count", len(answer.claims)
+                            )
+                            yield _sse_event("step", event_payload)
+                            yield _sse_event("result", answer.model_dump(mode="json"))
+                            continue
+                        if node_name == "grade":
+                            span.set_attribute(
+                                "research.evidence_sufficient",
+                                bool(event_payload.get("sufficient", False)),
+                            )
+                        yield _sse_event("step", event_payload)
+                yield _sse_event("done", {"status": "completed"})
+        except GenerationBudgetExceeded as exc:
+            yield _sse_event("error", {"detail": str(exc), "status_code": 429})
+        except OllamaGenerationError as exc:
+            yield _sse_event("error", {"detail": str(exc), "status_code": 503})
+        except Exception:
+            logger.exception("research stream failed")
+            yield _sse_event(
+                "error",
+                {"detail": "Research workflow failed.", "status_code": 500},
+            )
+
+    return StreamingResponse(
+        stream_events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "X-Research-Prompt-Version": RESEARCH_PROMPT_VERSION,
+        },
+    )
+
+
+def _sse_event(event: str, payload: dict[str, object]) -> str:
+    """Serialize one server-sent event as a single-line JSON data block."""
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"

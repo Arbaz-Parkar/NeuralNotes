@@ -12,7 +12,13 @@ from neuralnotes.api import app, get_db_session
 from neuralnotes.db import Base, Document, Workspace
 from neuralnotes.db import Chunk as ChunkRecord
 from neuralnotes.generation.budget import GenerationBudgetExceeded
-from neuralnotes.generation.models import AnswerClaim, DraftAnswer
+from neuralnotes.generation.models import (
+    AnswerClaim,
+    CitedClaim,
+    DraftAnswer,
+    GroundedAnswer,
+    RetrievedPassage,
+)
 from neuralnotes.generation.ollama import OllamaGenerationError
 
 
@@ -250,6 +256,147 @@ def test_answer_endpoint_returns_too_many_requests_when_budget_is_exceeded(
 
     assert response.status_code == 429
     assert response.json() == {"detail": "Daily output-token budget exceeded."}
+
+
+def test_research_endpoint_streams_safe_progress_and_cited_result(monkeypatch):
+    import neuralnotes.api as api
+
+    secret_passage = "Private source passage must appear only in final citations."
+    passage = RetrievedPassage(
+        chunk_id="e" * 64,
+        document_id="paper-1",
+        text=secret_passage,
+        page_number=2,
+        start_char=0,
+        end_char=len(secret_passage),
+    )
+    answer = GroundedAnswer(
+        answer="The cited finding.",
+        abstained=False,
+        claims=(
+            CitedClaim(
+                text="The cited finding.",
+                citations=(passage,),
+            ),
+        ),
+    )
+
+    class FakeCallbacks:
+        def __init__(self, **kwargs):
+            assert kwargs["model_name"] == api.settings.ollama_model
+
+        def plan_questions(self, *_args):
+            return ()
+
+        def grade_evidence(self, *_args):
+            return None
+
+        def refine_questions(self, *_args):
+            return ()
+
+        def synthesize_report(self, *_args):
+            return None
+
+    class FakeGraph:
+        def stream(self, state, *, config, stream_mode, version):
+            assert state["question"] == "How does it work?"
+            assert config["recursion_limit"] == 30
+            assert stream_mode == "updates"
+            assert version == "v2"
+            yield {"type": "updates", "data": {"plan": {"subquestions": ("Q?",)}}}
+            yield {
+                "type": "updates",
+                "data": {
+                    "retrieve": {
+                        "evidence": (SimpleNamespace(passage=passage),),
+                    }
+                },
+            }
+            yield {
+                "type": "updates",
+                "data": {
+                    "grade": {
+                        "assessment": SimpleNamespace(sufficient=True),
+                        "stop_reason": "evidence_sufficient",
+                    }
+                },
+            }
+            yield {
+                "type": "updates",
+                "data": {"synthesize": {"answer": answer}},
+            }
+
+    monkeypatch.setattr(api, "OllamaResearchCallbacks", FakeCallbacks)
+    monkeypatch.setattr(
+        api, "build_research_graph", lambda *_args, **_kwargs: FakeGraph()
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/research",
+            json={"workspace_id": str(uuid4()), "query": "How does it work?"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["X-Research-Prompt-Version"]
+    retrieve_event = (
+        'event: step\ndata: {"step": "retrieve", '
+        '"status": "completed", "evidence_count": 1}'
+    )
+    assert retrieve_event in response.text
+    before_result = response.text.split("event: result", maxsplit=1)[0]
+    assert secret_passage not in before_result
+    assert secret_passage in response.text
+    assert 'event: done\ndata: {"status": "completed"}' in response.text
+
+
+def test_research_endpoint_streams_provider_error_as_safe_event(monkeypatch):
+    import neuralnotes.api as api
+
+    class FakeCallbacks:
+        def __init__(self, **_kwargs):
+            pass
+
+        def plan_questions(self, *_args):
+            return ()
+
+        def grade_evidence(self, *_args):
+            return None
+
+        def refine_questions(self, *_args):
+            return ()
+
+        def synthesize_report(self, *_args):
+            return None
+
+    class FailedGraph:
+        def stream(self, *_args, **_kwargs):
+            raise OllamaGenerationError("Ollama offline")
+            yield  # Make this function a generator.
+
+    monkeypatch.setattr(api, "OllamaResearchCallbacks", FakeCallbacks)
+    monkeypatch.setattr(api, "build_research_graph", lambda *_a, **_k: FailedGraph())
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/research",
+            json={"workspace_id": str(uuid4()), "query": "Research question?"},
+        )
+
+    assert response.status_code == 200
+    assert (
+        'event: error\ndata: {"detail": "Ollama offline", "status_code": 503}'
+        in response.text
+    )
+
+
+def test_research_endpoint_rejects_blank_query():
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/research",
+            json={"workspace_id": str(uuid4()), "query": "   "},
+        )
+
+    assert response.status_code == 422
 
 
 def _add_search_chunk(

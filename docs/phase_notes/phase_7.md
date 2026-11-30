@@ -9,7 +9,8 @@ Added a workspace-scoped retrieval tool layer and a typed LangGraph workflow in 
 - Both tools return source-aware passage data without exposing embeddings or database rows. This gives a future graph and MCP adapter a shared allow-listed interface.
 - `build_research_graph` plans subquestions, retrieves for each, grades evidence sufficiency, refines within a hard limit, and synthesizes an answer with citations checked against collected passages.
 - Added `OllamaResearchCallbacks` for structured planning, evidence grading, and refinement, plus synthesis through the existing grounded-answer adapter. Calls use JSON Schema output, bounded output tokens, the daily token budget, and a versioned research prompt. The callback set is injectable so graph tests do not require a running model.
-- The streamed API endpoint and persistent checkpointing remain future slices.
+- Added `POST /v1/research` as a server-sent-events endpoint. Progress events contain step names and counts, not passage text; the final result event contains the citation-bearing answer. Provider failures are sent as a terminal error event because the HTTP response has already started streaming.
+- Persistent checkpointing, end-to-end deadlines, and real local-model validation remain future slices.
 - LangGraph 1.2.24 was installed and its `StateGraph` import verified before pinning it in `pyproject.toml`.
 
 ## Why and trade-offs
@@ -18,7 +19,7 @@ The research graph and MCP server should reuse the same narrow functions instead
 
 ## Validation
 
-The full suite passed: 313 tests, 86.07% coverage. Ruff format passed; Ruff lint found one import-order issue in the Ollama callback module, which has been corrected. Rerun lint and format before committing.
+The full suite passed: 316 tests, 86.07% coverage. Ruff formatting passed; lint found one overlong SSE assertion in `test_api.py`, now split across lines. Rerun lint and format before committing the endpoint.
 
 ```powershell
 .\.venv\Scripts\ruff.exe format src\neuralnotes\research tests\unit\test_research_tools.py
