@@ -2,26 +2,30 @@
 
 ## What changed
 
-Added a small, workspace-scoped retrieval tool layer in `neuralnotes.research.tools`:
+Added a workspace-scoped retrieval tool layer and a typed LangGraph workflow in `neuralnotes.research`:
 
 - `search_notes` validates the query and result limit, searches the workspace BM25 snapshot, and returns ranked passages with source coordinates.
 - `read_passage` fetches one chunk only from the requested workspace and returns `None` when it is not visible there.
 - Both tools return source-aware passage data without exposing embeddings or database rows. This gives a future graph and MCP adapter a shared allow-listed interface.
+- `build_research_graph` plans subquestions, retrieves for each, grades evidence sufficiency, refines within a hard limit, and synthesizes an answer with citations checked against collected passages.
+- The planner, grader, refiner, and synthesizer are injected callbacks. The graph's model integrations, streamed API endpoint, and persistent checkpointing remain future slices.
+- LangGraph 1.2.24 was installed and its `StateGraph` import verified before pinning it in `pyproject.toml`.
 
 ## Why and trade-offs
 
-The research graph and MCP server should reuse the same narrow functions instead of implementing separate database access paths. This first slice deliberately leaves orchestration and protocol transport out: it is easier to test the workspace boundary before an agent can call tools. BM25 snapshots are rebuilt for each search, matching the existing `/v1/search` behavior and its current freshness trade-off.
+The research graph and MCP server should reuse the same narrow functions instead of implementing separate database access paths. The graph uses dependency-injected model operations so its control flow can be tested independently of Ollama. BM25 snapshots are rebuilt for each search, matching the existing `/v1/search` behavior and its current freshness trade-off.
 
 ## Validation
 
-Focused tests cover search results and source metadata, workspace isolation for both operations, and invalid query, limit, and chunk id inputs. Ruff format and lint passed; the full suite passed with 303 tests and 86.36% coverage. The focused test file's nine tests passed; its separate invocation reports the repository-wide coverage threshold because it runs only a subset.
+The retrieval-tool tests passed with the full suite at 303 tests and 86.36% coverage. New graph tests cover evidence sufficiency, the refinement cap, stalled refinement, citation validation, and configured limits; rerun Ruff and the full suite before committing this graph slice.
 
 ```powershell
 .\.venv\Scripts\ruff.exe format src\neuralnotes\research tests\unit\test_research_tools.py
-.\.venv\Scripts\ruff.exe check src\neuralnotes\research tests\unit\test_research_tools.py
-.\.venv\Scripts\python.exe -m pytest tests\unit\test_research_tools.py
+.\.venv\Scripts\ruff.exe check src\neuralnotes\research tests\unit\test_research_tools.py tests\unit\test_research_graph.py
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+LangGraph references: [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [streaming](https://docs.langchain.com/oss/python/langgraph/streaming).
 
 ## Interview questions
 
