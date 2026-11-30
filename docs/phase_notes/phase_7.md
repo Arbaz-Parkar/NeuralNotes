@@ -8,7 +8,8 @@ Added a workspace-scoped retrieval tool layer and a typed LangGraph workflow in 
 - `read_passage` fetches one chunk only from the requested workspace and returns `None` when it is not visible there.
 - Both tools return source-aware passage data without exposing embeddings or database rows. This gives a future graph and MCP adapter a shared allow-listed interface.
 - `build_research_graph` plans subquestions, retrieves for each, grades evidence sufficiency, refines within a hard limit, and synthesizes an answer with citations checked against collected passages.
-- The planner, grader, refiner, and synthesizer are injected callbacks. The graph's model integrations, streamed API endpoint, and persistent checkpointing remain future slices.
+- Added `OllamaResearchCallbacks` for structured planning, evidence grading, and refinement, plus synthesis through the existing grounded-answer adapter. Calls use JSON Schema output, bounded output tokens, the daily token budget, and a versioned research prompt. The callback set is injectable so graph tests do not require a running model.
+- The streamed API endpoint and persistent checkpointing remain future slices.
 - LangGraph 1.2.24 was installed and its `StateGraph` import verified before pinning it in `pyproject.toml`.
 
 ## Why and trade-offs
@@ -17,7 +18,7 @@ The research graph and MCP server should reuse the same narrow functions instead
 
 ## Validation
 
-The retrieval-tool tests passed with the full suite at 303 tests and 86.36% coverage. New graph tests cover evidence sufficiency, the refinement cap, stalled refinement, citation validation, and configured limits; rerun Ruff and the full suite before committing this graph slice.
+The full suite passed: 313 tests, 86.07% coverage. Ruff format passed; Ruff lint found one import-order issue in the Ollama callback module, which has been corrected. Rerun lint and format before committing.
 
 ```powershell
 .\.venv\Scripts\ruff.exe format src\neuralnotes\research tests\unit\test_research_tools.py
@@ -25,7 +26,7 @@ The retrieval-tool tests passed with the full suite at 303 tests and 86.36% cove
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-LangGraph references: [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [streaming](https://docs.langchain.com/oss/python/langgraph/streaming).
+References: [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api), [LangGraph streaming](https://docs.langchain.com/oss/python/langgraph/streaming), and [Ollama structured outputs](https://github.com/ollama/ollama/blob/main/docs/api.md#structured-outputs).
 
 ## Interview questions
 

@@ -5,10 +5,12 @@ from neuralnotes.research.graph import (
     ResearchState,
     build_research_graph,
 )
+from neuralnotes.research.ollama import OllamaResearchCallbacks
 from neuralnotes.research.tools import ResearchSearchHit, read_passage, search_notes
 
 __all__ = [
     "EvidenceAssessment",
+    "OllamaResearchCallbacks",
     "ResearchSearchHit",
     "ResearchState",
     "build_research_graph",
