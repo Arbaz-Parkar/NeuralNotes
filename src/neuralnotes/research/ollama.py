@@ -15,6 +15,7 @@ from neuralnotes.generation.budget import (
 )
 from neuralnotes.generation.models import DraftAnswer, RetrievedPassage
 from neuralnotes.generation.ollama import OllamaAnswerGenerator, OllamaGenerationError
+from neuralnotes.research.deadline import ResearchDeadline
 from neuralnotes.research.graph import EvidenceAssessment
 from neuralnotes.research.prompts import (
     GRADE_PROMPT,
@@ -56,6 +57,7 @@ class OllamaResearchCallbacks:
         max_output_tokens: int = 512,
         daily_output_token_budget: int = 0,
         budget: DailyOutputTokenBudget | None = None,
+        deadline: ResearchDeadline | None = None,
     ) -> None:
         if not model_name.strip():
             raise ValueError("model_name must not be empty.")
@@ -73,6 +75,7 @@ class OllamaResearchCallbacks:
         self._max_output_tokens = max_output_tokens
         self._daily_output_token_budget = daily_output_token_budget
         self._budget = budget or shared_daily_output_token_budget
+        self._deadline = deadline
         self._answer_generator = OllamaAnswerGenerator(
             model_name=model_name,
             base_url=base_url,
@@ -80,6 +83,13 @@ class OllamaResearchCallbacks:
             max_output_tokens=max_output_tokens,
             daily_output_token_budget=daily_output_token_budget,
             budget=self._budget,
+            timeout_provider=(
+                lambda: (
+                    self._call_timeout()
+                    if self._deadline is not None
+                    else timeout_seconds
+                )
+            ),
         )
 
     def plan_questions(self, question: str) -> tuple[str, ...]:
@@ -150,7 +160,10 @@ class OllamaResearchCallbacks:
             "Address these research aspects where evidence is available:\n"
             + "\n".join(f"- {item}" for item in subquestions)
         )
-        return self._answer_generator.generate(synthesis_question, passages)
+        self._check_deadline()
+        answer = self._answer_generator.generate(synthesis_question, passages)
+        self._check_deadline()
+        return answer
 
     def _complete(
         self,
@@ -181,13 +194,15 @@ class OllamaResearchCallbacks:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        timeout_seconds = self._call_timeout()
         started_at = perf_counter()
         try:
             with self._budget.reserve(
                 self._max_output_tokens, self._daily_output_token_budget
             ) as reservation:
-                with urlopen(request, timeout=self._timeout_seconds) as response:
+                with urlopen(request, timeout=timeout_seconds) as response:
                     raw_response = response.read()
+                self._check_deadline()
                 reservation.settle(self._max_output_tokens)
                 response_payload = json.loads(raw_response.decode("utf-8"))
                 if not isinstance(response_payload, dict):
@@ -208,6 +223,7 @@ class OllamaResearchCallbacks:
                 f"Ollama returned HTTP {exc.code}: {detail[:500]}"
             ) from exc
         except (URLError, TimeoutError, OSError) as exc:
+            self._check_deadline()
             raise OllamaGenerationError(
                 "Could not reach Ollama at the configured local endpoint. "
                 "Start Ollama and confirm the model is installed."
@@ -245,3 +261,14 @@ class OllamaResearchCallbacks:
             raise OllamaGenerationError(
                 "Ollama response did not match the requested research schema."
             ) from exc
+
+    def _call_timeout(self) -> float:
+        """Return the per-call cap or the remaining workflow time."""
+        if self._deadline is None:
+            return self._timeout_seconds
+        return self._deadline.call_timeout(self._timeout_seconds)
+
+    def _check_deadline(self) -> None:
+        """Stop the workflow between operations when its deadline has elapsed."""
+        if self._deadline is not None:
+            self._deadline.check()

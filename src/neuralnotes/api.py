@@ -29,6 +29,7 @@ from neuralnotes.generation.budget import GenerationBudgetExceeded
 from neuralnotes.generation.prompts import ACTIVE_ANSWER_PROMPT_VERSION
 from neuralnotes.logging_config import configure_logging
 from neuralnotes.research.checkpoint import ResearchCheckpointManager
+from neuralnotes.research.deadline import ResearchDeadline, ResearchDeadlineExceeded
 from neuralnotes.research.graph import build_research_graph
 from neuralnotes.research.ollama import OllamaResearchCallbacks
 from neuralnotes.research.prompts import RESEARCH_PROMPT_VERSION
@@ -246,6 +247,7 @@ def research_workspace(
     http_request: Request,
 ) -> StreamingResponse:
     """Stream safe research-step events and a final citation-checked report."""
+    deadline = ResearchDeadline(settings.research_timeout_seconds)
     checkpoint_manager: ResearchCheckpointManager = (
         http_request.app.state.research_checkpoint_manager
     )
@@ -264,6 +266,7 @@ def research_workspace(
         timeout_seconds=settings.ollama_timeout_seconds,
         max_output_tokens=settings.ollama_max_output_tokens,
         daily_output_token_budget=settings.ollama_daily_output_token_budget,
+        deadline=deadline,
     )
     graph = build_research_graph(
         session,
@@ -290,6 +293,7 @@ def research_workspace(
                     stream_mode="updates",
                     version="v2",
                 ):
+                    deadline.check()
                     if part["type"] != "updates":
                         continue
                     for node_name, update in part["data"].items():
@@ -335,9 +339,12 @@ def research_workspace(
                                 bool(event_payload.get("sufficient", False)),
                             )
                         yield _sse_event("step", event_payload)
+                deadline.check()
                 yield _sse_event("done", {"status": "completed"})
         except GenerationBudgetExceeded as exc:
             yield _sse_event("error", {"detail": str(exc), "status_code": 429})
+        except ResearchDeadlineExceeded as exc:
+            yield _sse_event("error", {"detail": str(exc), "status_code": 504})
         except OllamaGenerationError as exc:
             yield _sse_event("error", {"detail": str(exc), "status_code": 503})
         except Exception:

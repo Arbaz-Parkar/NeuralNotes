@@ -229,6 +229,9 @@
 
 ## 2026-11-30
 
+- Added a configurable wall-clock deadline for research requests. Each Ollama call uses the smaller of its per-call timeout and the workflow's remaining time; expired requests emit a terminal SSE timeout event with status 504. Added the 300-second default to `.env.example`.
+- Ruff and full-suite validation are pending; strict real-model validation remains next.
+
 - Added a process-local daily output-token budget for Ollama generation. Requests reserve their configured per-request output cap before contacting the model; exhausted budgets return HTTP 429. Successful responses charge reported completion tokens, with the reservation charged when usage is unavailable. The default is 8,192 output tokens per UTC day; setting the limit to 0 disables enforcement. This is a local compute-use guard, not a dollar-cost estimate, and it resets on process restart or UTC midnight.
 - Added tests for budget exhaustion before network calls, concurrent reservations, actual-token settlement, settings validation, and the API's 429 response. The full suite passed: 294 tests, 86.24% coverage. Ruff format and lint checks passed after import-order and line-length fixes.
 - Began Phase 7 with shared `search_notes` and `read_passage` functions. Search returns ranked, source-aware results; passage reads and searches are scoped to the supplied workspace. Added focused isolation and input-validation tests.

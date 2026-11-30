@@ -1,7 +1,7 @@
 """Ollama chat adapter for the provider-neutral answer-generation contract."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from time import perf_counter
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -33,6 +33,7 @@ class OllamaAnswerGenerator:
         max_output_tokens: int = 512,
         daily_output_token_budget: int = 0,
         budget: DailyOutputTokenBudget | None = None,
+        timeout_provider: Callable[[], float] | None = None,
     ) -> None:
         if not model_name.strip():
             raise ValueError("model_name must not be empty.")
@@ -50,6 +51,7 @@ class OllamaAnswerGenerator:
         self._max_output_tokens = max_output_tokens
         self._daily_output_token_budget = daily_output_token_budget
         self._budget = budget or shared_daily_output_token_budget
+        self._timeout_provider = timeout_provider
 
     def generate(
         self,
@@ -90,11 +92,16 @@ class OllamaAnswerGenerator:
         )
 
         started_at = perf_counter()
+        timeout_seconds = (
+            self._timeout_provider()
+            if self._timeout_provider is not None
+            else self._timeout_seconds
+        )
         try:
             with self._budget.reserve(
                 self._max_output_tokens, self._daily_output_token_budget
             ) as reservation:
-                with urlopen(request, timeout=self._timeout_seconds) as response:
+                with urlopen(request, timeout=timeout_seconds) as response:
                     raw_response = response.read()
                 # Charge the full reservation if an HTTP success cannot report
                 # reliable completion-token usage.
@@ -114,6 +121,8 @@ class OllamaAnswerGenerator:
                 f"Ollama returned HTTP {exc.code}: {detail[:500]}"
             ) from exc
         except (URLError, TimeoutError, OSError) as exc:
+            if self._timeout_provider is not None:
+                self._timeout_provider()
             raise OllamaGenerationError(
                 "Could not reach Ollama at the configured local endpoint. "
                 "Start Ollama and confirm the model is installed."

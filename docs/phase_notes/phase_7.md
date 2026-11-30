@@ -12,7 +12,8 @@ Added a workspace-scoped retrieval tool layer and a typed LangGraph workflow in 
 - Added `POST /v1/research` as a server-sent-events endpoint. Progress events contain step names and counts, not passage text; the final result event contains the citation-bearing answer. Provider failures are sent as a terminal error event because the HTTP response has already started streaming.
 - Research graphs now use PostgreSQL-backed LangGraph checkpoints. The checkpointer is initialized lazily on the first research request, creates its tables with `setup()`, and closes with the API lifespan. Each run receives a unique `thread_id`, returned in `X-Research-Thread-ID`.
 - LangGraph strict MessagePack deserialization is enabled before graph imports so PostgreSQL checkpoint data is restricted to approved types.
-- End-to-end deadlines and real local-model validation remain future slices.
+- Each research request now has a configurable 300-second wall-clock deadline (`NEURALNOTES_RESEARCH_TIMEOUT_SECONDS`). Planning, grading, refinement, and synthesis calls are capped by the remaining time; an exhausted run emits a terminal SSE error with status 504. This is an application workflow deadline, while the per-call Ollama timeout remains an additional upper bound.
+- Real local-model validation remains a future slice.
 - LangGraph 1.2.24 and `langgraph-checkpoint-postgres` 3.2.1 were installed and their imports verified before pinning them in `pyproject.toml`.
 
 ## Why and trade-offs
