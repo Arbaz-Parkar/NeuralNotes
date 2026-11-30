@@ -30,4 +30,5 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3.5:4b"
     ollama_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     ollama_max_output_tokens: int = Field(default=512, ge=1, le=4096)
+    ollama_daily_output_token_budget: int = Field(default=8192, ge=0, le=10_000_000)
     otel_exporter_endpoint: str | None = None

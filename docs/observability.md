@@ -1,11 +1,27 @@
 # Observability
 
-## Generation output limit
+## Local generation token budget
+
+The API reserves the configured maximum output length before each Ollama call.
+By default, `NEURALNOTES_OLLAMA_DAILY_OUTPUT_TOKEN_BUDGET` allows 8,192 generated
+output tokens per UTC day. If a request's output cap would exceed the remaining
+budget, `/v1/answer` returns HTTP 429 without calling Ollama. Successful calls
+are charged using Ollama's reported completion-token count; if the count is
+missing, the full reservation is charged. Concurrent requests reserve capacity
+atomically.
+
+The budget is process-local and resets on API restart or UTC midnight. With
+multiple API workers, each worker maintains its own budget, so this is not a
+shared production quota. Set the value to `0` to disable the daily limit. This
+controls local generation work in output tokens; it does not estimate dollars,
+input-token use, electricity, or total hardware cost.
+
+## Per-request generation output limit
 
 Ollama generation is capped at 512 output tokens by default. Configure
 `NEURALNOTES_OLLAMA_MAX_OUTPUT_TOKENS` to a value from 1 through 4,096 to change
-the cap. This limits generated output length; it does not limit retrieved input
-tokens or estimate electricity and hardware costs.
+the cap. The configured daily budget reserves this maximum before a model call.
+The per-request cap does not limit retrieved input tokens.
 
 ## Recent generation summary
 

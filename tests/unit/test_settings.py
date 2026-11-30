@@ -14,6 +14,7 @@ def _clear_settings_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "NEURALNOTES_ENVIRONMENT",
         "NEURALNOTES_LOG_LEVEL",
         "NEURALNOTES_DATABASE_URL",
+        "NEURALNOTES_OLLAMA_DAILY_OUTPUT_TOKEN_BUDGET",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -28,6 +29,7 @@ def test_settings_have_development_defaults(
     assert settings.app_name == "NeuralNotes"
     assert settings.environment == "development"
     assert settings.log_level == "INFO"
+    assert settings.ollama_daily_output_token_budget == 8192
     assert settings.database_url == (
         "postgresql+psycopg://neuralnotes:neuralnotes-local@127.0.0.1:5432/neuralnotes"
     )
@@ -40,6 +42,7 @@ def test_prefixed_environment_variables_override_defaults(
     monkeypatch.setenv("NEURALNOTES_APP_NAME", "Notes Test")
     monkeypatch.setenv("NEURALNOTES_ENVIRONMENT", "test")
     monkeypatch.setenv("NEURALNOTES_LOG_LEVEL", "DEBUG")
+    monkeypatch.setenv("NEURALNOTES_OLLAMA_DAILY_OUTPUT_TOKEN_BUDGET", "2048")
     monkeypatch.setenv(
         "NEURALNOTES_DATABASE_URL",
         "postgresql+psycopg://user:secret@localhost:5432/test_db",
@@ -50,6 +53,7 @@ def test_prefixed_environment_variables_override_defaults(
     assert settings.app_name == "Notes Test"
     assert settings.environment == "test"
     assert settings.log_level == "DEBUG"
+    assert settings.ollama_daily_output_token_budget == 2048
     assert settings.database_url == (
         "postgresql+psycopg://user:secret@localhost:5432/test_db"
     )
@@ -60,6 +64,16 @@ def test_invalid_environment_value_is_rejected(
 ) -> None:
     _clear_settings_environment(monkeypatch)
     monkeypatch.setenv("NEURALNOTES_ENVIRONMENT", "staging")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_daily_generation_budget_must_not_be_negative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_settings_environment(monkeypatch)
+    monkeypatch.setenv("NEURALNOTES_OLLAMA_DAILY_OUTPUT_TOKEN_BUDGET", "-1")
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)

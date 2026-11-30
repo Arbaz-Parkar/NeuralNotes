@@ -154,6 +154,8 @@ def test_ollama_generator_rejects_invalid_configuration_and_response(
         OllamaAnswerGenerator(timeout_seconds=0)
     with pytest.raises(ValueError, match="max_output_tokens"):
         OllamaAnswerGenerator(max_output_tokens=0)
+    with pytest.raises(ValueError, match="daily_output_token_budget"):
+        OllamaAnswerGenerator(daily_output_token_budget=-1)
 
     monkeypatch.setattr(
         "neuralnotes.generation.ollama.urlopen",

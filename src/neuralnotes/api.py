@@ -23,6 +23,7 @@ from neuralnotes.generation import (
     RetrievedPassage,
     generate_grounded_answer,
 )
+from neuralnotes.generation.budget import GenerationBudgetExceeded
 from neuralnotes.generation.prompts import ACTIVE_ANSWER_PROMPT_VERSION
 from neuralnotes.logging_config import configure_logging
 from neuralnotes.settings import Settings
@@ -195,6 +196,7 @@ def answer_workspace(
         base_url=settings.ollama_base_url,
         timeout_seconds=settings.ollama_timeout_seconds,
         max_output_tokens=settings.ollama_max_output_tokens,
+        daily_output_token_budget=settings.ollama_daily_output_token_budget,
     )
     response.headers["X-Prompt-Version"] = ACTIVE_ANSWER_PROMPT_VERSION
     try:
@@ -205,5 +207,7 @@ def answer_workspace(
             span.set_attribute("answer.abstained", answer.abstained)
             span.set_attribute("answer.claim_count", len(answer.claims))
             return answer
+    except GenerationBudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except OllamaGenerationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

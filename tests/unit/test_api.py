@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from neuralnotes.api import app, get_db_session
 from neuralnotes.db import Base, Document, Workspace
 from neuralnotes.db import Chunk as ChunkRecord
+from neuralnotes.generation.budget import GenerationBudgetExceeded
 from neuralnotes.generation.models import AnswerClaim, DraftAnswer
 from neuralnotes.generation.ollama import OllamaGenerationError
 
@@ -212,6 +213,43 @@ def test_answer_endpoint_maps_ollama_failure_to_service_unavailable(
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Ollama offline"}
+
+
+def test_answer_endpoint_returns_too_many_requests_when_budget_is_exceeded(
+    monkeypatch,
+) -> None:
+    import neuralnotes.api as api
+
+    passage = SimpleNamespace(
+        chunk_id="d" * 64,
+        document_id="paper-1",
+        text="Evidence passage.",
+        page_number=1,
+        start_char=0,
+        end_char=17,
+    )
+
+    class OneHitIndex:
+        def search(self, *_args, **_kwargs):
+            return (SimpleNamespace(chunk=passage, score=1.0),)
+
+    class OverBudgetGenerator:
+        def __init__(self, **_kwargs):
+            pass
+
+        def generate(self, *_args, **_kwargs):
+            raise GenerationBudgetExceeded("Daily output-token budget exceeded.")
+
+    monkeypatch.setattr(api, "build_workspace_bm25_index", lambda *_a: OneHitIndex())
+    monkeypatch.setattr(api, "OllamaAnswerGenerator", OverBudgetGenerator)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/answer",
+            json={"workspace_id": str(uuid4()), "query": "Anything?"},
+        )
+
+    assert response.status_code == 429
+    assert response.json() == {"detail": "Daily output-token budget exceeded."}
 
 
 def _add_search_chunk(

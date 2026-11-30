@@ -8,6 +8,10 @@ from urllib.request import Request, urlopen
 
 from opentelemetry import trace
 
+from neuralnotes.generation.budget import DailyOutputTokenBudget
+from neuralnotes.generation.budget import (
+    daily_output_token_budget as shared_daily_output_token_budget,
+)
 from neuralnotes.generation.models import DraftAnswer, RetrievedPassage
 from neuralnotes.generation.prompts import get_answer_prompt
 from neuralnotes.telemetry import record_generation
@@ -27,6 +31,8 @@ class OllamaAnswerGenerator:
         base_url: str = "http://localhost:11434",
         timeout_seconds: float = 120.0,
         max_output_tokens: int = 512,
+        daily_output_token_budget: int = 0,
+        budget: DailyOutputTokenBudget | None = None,
     ) -> None:
         if not model_name.strip():
             raise ValueError("model_name must not be empty.")
@@ -36,10 +42,14 @@ class OllamaAnswerGenerator:
             raise ValueError("timeout_seconds must be greater than zero.")
         if max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be greater than zero.")
+        if daily_output_token_budget < 0:
+            raise ValueError("daily_output_token_budget must not be negative.")
         self._model_name = model_name
         self._endpoint = f"{base_url.rstrip('/')}/api/chat"
         self._timeout_seconds = timeout_seconds
         self._max_output_tokens = max_output_tokens
+        self._daily_output_token_budget = daily_output_token_budget
+        self._budget = budget or shared_daily_output_token_budget
 
     def generate(
         self,
@@ -81,8 +91,23 @@ class OllamaAnswerGenerator:
 
         started_at = perf_counter()
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
-                response_payload = json.loads(response.read().decode("utf-8"))
+            with self._budget.reserve(
+                self._max_output_tokens, self._daily_output_token_budget
+            ) as reservation:
+                with urlopen(request, timeout=self._timeout_seconds) as response:
+                    raw_response = response.read()
+                # Charge the full reservation if an HTTP success cannot report
+                # reliable completion-token usage.
+                reservation.settle(self._max_output_tokens)
+                response_payload = json.loads(raw_response.decode("utf-8"))
+                completion_count = response_payload.get("eval_count")
+                if (
+                    not isinstance(completion_count, int)
+                    or isinstance(completion_count, bool)
+                    or completion_count < 0
+                ):
+                    completion_count = self._max_output_tokens
+                reservation.settle(completion_count)
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
             raise OllamaGenerationError(
