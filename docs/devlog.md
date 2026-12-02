@@ -5,6 +5,7 @@
 - Added a local MCP v2 stdio server with workspace-scoped search and passage-reading tools, reusing the research retrieval helpers. The pinned SDK import was verified; Ruff passed and the full suite passed with 316 tests and 84.77% coverage.
 - Confirmed the server enters its stdio loop when launched as a module; stopping it with Ctrl+C produced the expected interruption traceback.
 - Added `docs/mcp.md` with host configuration, database setup, tool arguments, and workspace-isolation behavior.
+- Validated both MCP tools through the Inspector. Search returned ranked source passages, reading returned passage text and coordinates, and the same chunk id under another workspace returned `null`. Switched tool signatures to the unparameterized SDK `Context` after the Inspector importer rejected the generic annotation.
 
 ## 2026-11-30
 

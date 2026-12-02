@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import cast
 from uuid import UUID
 
 from mcp.server import MCPServer
@@ -45,7 +46,7 @@ mcp = MCPServer("NeuralNotes", lifespan=_server_lifespan)
 def search_workspace_notes(
     workspace_id: str,
     query: str,
-    ctx: Context[ResearchMCPContext],
+    ctx: Context,
     top_k: int = 5,
 ) -> list[dict[str, object]]:
     """Search notes in one workspace and return ranked passages with citations."""
@@ -59,7 +60,7 @@ def search_workspace_notes(
 def read_workspace_passage(
     workspace_id: str,
     chunk_id: str,
-    ctx: Context[ResearchMCPContext],
+    ctx: Context,
 ) -> dict[str, object] | None:
     """Read a passage only if its chunk belongs to the requested workspace."""
     workspace = _parse_workspace_id(workspace_id)
@@ -75,8 +76,9 @@ def _parse_workspace_id(value: str) -> UUID:
         raise ValueError("workspace_id must be a valid UUID.") from exc
 
 
-def _session_factory(ctx: Context[ResearchMCPContext]) -> sessionmaker[Session]:
-    return ctx.request_context.lifespan_context.session_factory
+def _session_factory(ctx: Context) -> sessionmaker[Session]:
+    app_context = cast(ResearchMCPContext, ctx.request_context.lifespan_context)
+    return app_context.session_factory
 
 
 if __name__ == "__main__":

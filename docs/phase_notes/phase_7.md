@@ -38,6 +38,8 @@ References: [LangGraph Graph API](https://docs.langchain.com/oss/python/langgrap
 - Both tools require an explicit workspace UUID and delegate to the existing allow-listed retrieval functions. The database engine is created in the server lifespan and disposed at shutdown; calls use short-lived sessions.
 - Added the pinned `mcp==2.0.0` runtime dependency and setup instructions in [the MCP guide](../mcp.md).
 - Ruff and the full test suite passed locally: 316 tests, 84.77% coverage. Launching the module entered the stdio read loop; it was stopped with Ctrl+C.
+- Verified the MCP server with the Inspector: both tools were listed, workspace note search returned ranked passages, passage reading returned source coordinates, and reading that chunk from another workspace returned `null`.
+- Changed tool handlers to use the SDK's unparameterized `Context` type after the Inspector's temporary module loader failed while evaluating the generic context annotation.
 
 ## Interview questions
 
