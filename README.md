@@ -1,14 +1,15 @@
 # NeuralNotes
 
-> **Project status — 29 November 2026:** Ingestion, workspace-scoped BM25
-> retrieval, and retrieval evaluation/ablations are implemented. Phase 6 has a
-> local Ollama answer endpoint with structural citation validation, versioned
-> prompts, request tracing, optional Jaeger export, and a process-local summary
-> of generation latency and token counts. Output generation is capped at a
-> configurable token limit. These are development diagnostics; semantic answer
-> evaluation remains open. The recent 40-claim sample used AI-suggested labels,
-> so it is not human evaluation or judge-calibration evidence. Research-agent/
-> MCP, UI/security, and deployment work remain ahead.
+> **Project status — 2 December 2026:** The project supports document
+> ingestion, workspace-scoped BM25 retrieval, cited Ollama answers, a bounded
+> LangGraph research workflow, and a local stdio MCP server. Research runs
+> stream progress, use PostgreSQL checkpoints, and have a configurable wall
+> clock deadline. Generation has configurable output limits and a daily token
+> budget. Structural citation checks and traces are implemented; they do not
+> prove semantic support. One reviewer labeled 40 claims supported and 18
+> answers fully supported. This small sample is
+> exploratory, not broad quality evidence. Larger semantic evaluation, UI,
+> security hardening, and deployment remain open.
 
 ## Auditing answer grounding
 
@@ -67,6 +68,10 @@ NeuralNotes is a study and research workspace designed to make answers about tec
 - An in-memory BM25 core builds an inverted term-frequency index over `Chunk` objects and returns deterministic top-k results. It uses case-folded Unicode word tokens and configurable `k1`/`b` parameters. The SQLAlchemy adapter filters rows to one workspace. Retrieval metrics and measured trade-offs are documented in the [Phase 5 ablation report](docs/experiments/ablation_study.md); BM25 remains the default per [ADR 008](docs/adr/008-retrieval-defaults.md).
 - `POST /v1/search` accepts a workspace id, query, and top-k limit, then returns matching passages with chunk ids, page numbers, character offsets, and BM25 scores. The database session is request-scoped, and the index loads only the requested workspace's chunks.
 - `neuralnotes.generation` defines provider-neutral claim-level answer models and a service that resolves citations only to retrieved passages, returning their document, page, text, and character offsets. `POST /v1/answer` retrieves workspace-scoped BM25 passages and calls the configured local Ollama model (`qwen3.5:4b` by default); an empty result abstains without calling the model. Citation ids are structurally validated, but this does not establish that the passage entails the claim. Semantic faithfulness evaluation remains open.
+- Ollama generation uses versioned prompts, bounded output tokens, a configurable daily output-token budget, and OpenTelemetry spans for request duration and token use. The budget is process-local and resets daily; it is a local development guard rather than a distributed quota.
+- `POST /v1/research` runs a bounded LangGraph workflow that plans subquestions, retrieves workspace evidence, grades sufficiency, refines within a hard limit, and synthesizes a cited answer. It streams step events over SSE and uses PostgreSQL-backed checkpoints with a unique thread id per request. The request deadline is configurable; research synthesis has its own output-token cap.
+- `neuralnotes.research.mcp_server` exposes `search_workspace_notes` and `read_workspace_passage` over stdio. Both require a workspace UUID and reuse the workspace-filtered retrieval helpers. MCP Inspector validation confirmed search, passage reading, and a `null` result when a chunk is requested from another workspace. See the [MCP setup guide](docs/mcp.md).
+- `neuralnotes.evaluation.grounding_review` supports resumable human claim review. A single-reviewer pilot labeled 40 claims across 18 answers; the summary reported 40 supported claims and 18 fully supported answers. The sample is small and does not establish general answer quality or reviewer agreement.
 - The initial local English embedding baseline is `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions). Its fast tokenizer adapter passed 10 focused unit tests and returned character spans from a real tokenizer call. The lazy Sentence Transformers adapter passed 14 focused unit tests; a real CPU smoke check returned 384-dimensional document and query vectors with unit norm. Install the pinned optional dependency with `pip install -e ".[dev,embeddings]"`. This is a starting point for later measured comparison, not a proven best model.
 - A document-preparation pipeline composes parsing, page-preserving cleaning, fixed-size chunking, and batched embeddings in memory. A SQLAlchemy persistence adapter stores its metadata and chunks under one workspace-scoped transaction, computes a SHA-256 source hash, and replaces prior chunks on repeat imports. Persistence and pipeline unit tests passed in the latest 12-test focused run.
 - A single-paper ingestion CLI selects a license-checked manifest record, reads its already-downloaded PDF, runs the local parser/chunker/embedder pipeline, creates a default workspace if needed, and stores document/license metadata and chunks in one transaction. It uses the `all-MiniLM-L6-v2` model on CPU in the current environment. Its smoke check stored the 13-page DPR paper as 181 chunks.
@@ -102,14 +107,16 @@ flowchart LR
         DB --> BM25[Workspace-scoped BM25]
         BM25 --> API[FastAPI search and answer endpoints]
         API --> OLLAMA[Local Ollama generation]
+        API --> RESEARCH[Streaming research workflow]
+        RESEARCH --> CHECKPOINT[(PostgreSQL checkpoints)]
+        DB --> MCP[Workspace-scoped MCP tools]
         API --> OBS[Request traces and generation summary]
         OBS --> JAEGER[Optional local Jaeger]
         EVAL[Retrieval evaluation and ablations]
     end
 
     subgraph planned[Planned]
-        GROUNDING[Semantic answer evaluation]
-        RESEARCH[Research agent and MCP server]
+        GROUNDING[Broader semantic answer evaluation]
         UI[Web interface]
         SECURITY[Security hardening]
         DEPLOY[Deployment]
@@ -230,9 +237,9 @@ It writes candidate repeated top and bottom lines to the ignored `data/processed
 
 Phase 5 retrieval comparisons are recorded in the [ablation report](docs/experiments/ablation_study.md). In-house BM25 with the established `k1=1.5` and `b=0.75` remains the default. Dense-only BGE showed a positive nDCG@10 interval against MiniLM on the 18-query test comparison, while MRR@10 and Recall@10 intervals included zero; MiniLM remains the default pending broader corpus coverage. Reranking, hybrid retrieval, query expansion, and LangChain BM25 remain optional evaluation paths.
 
-Next: add generation tests and a small manually reviewed answer set, measure answer correctness and citation support, and tune the prompt only on development cases. Keep structural source validation separate from semantic support checks.
+Next: expand human answer review across more questions and reviewers, report uncertainty, and keep prompt refinement on development cases. Evaluate the research workflow on a defined question set and compare its latency and answer support with the single-answer endpoint.
 
-Not implemented yet: generation tests and semantic faithfulness evaluation, API ingestion, a web UI, and deployment. Dense and hybrid retrieval are available in the evaluation CLI but are not served by the `/v1/search` endpoint. The BM25 workspace index is an in-memory snapshot that must be rebuilt after workspace documents change. The current benchmark remains narrow and does not support broad quality claims.
+Not implemented yet: a web UI, API-based document ingestion, deployment, and production security controls. The manual grounding pilot is small, uses one reviewer, and cannot support broad quality claims. Dense and hybrid retrieval are available in the evaluation CLI but are not served by `/v1/search`. The BM25 workspace index is an in-memory snapshot rebuilt for searches.
 
 As the project progresses, this README will be updated with verified features, setup changes, real screenshots, measured evaluation results, limitations, and lessons from experiments. Progress and decisions are tracked in the [development log](docs/devlog.md).
 
