@@ -84,10 +84,12 @@ The 30 PDFs were downloaded successfully on 3 November 2026. They stay in Git-ig
 
 ## Architecture and current status
 
-Ingestion runs through the CLI. The API provides workspace-scoped lexical search
-and cited answer generation. Local Ollama traces can be sent to Jaeger; the
-answer-quality evaluation, research agent, MCP server, UI, security hardening,
-and deployment remain future work.
+Ingestion runs through the CLI. The API provides workspace-scoped lexical
+search, cited answer generation, and a streaming research workflow. A local
+stdio MCP server exposes workspace-scoped note search and passage reading to
+MCP hosts; see the [MCP setup guide](docs/mcp.md). Local Ollama traces can be
+sent to Jaeger. A user interface, security hardening, and deployment remain
+future work.
 
 ```mermaid
 flowchart LR

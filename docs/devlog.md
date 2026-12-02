@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02
+
+- Added a local MCP v2 stdio server with workspace-scoped search and passage-reading tools, reusing the research retrieval helpers. The pinned SDK import was verified; Ruff passed and the full suite passed with 316 tests and 84.77% coverage.
+- Confirmed the server enters its stdio loop when launched as a module; stopping it with Ctrl+C produced the expected interruption traceback.
+- Added `docs/mcp.md` with host configuration, database setup, tool arguments, and workspace-isolation behavior.
+
 ## 2026-11-30
 
 - The first real `POST /v1/research` smoke run failed during synthesis. A valid `/v1/answer` run succeeded, while the research trace showed EOF in JSON mid-string, consistent with output truncation. Raised the research synthesis output cap separately to 1,024 tokens by default; ordinary answer generation remains capped at 512. Validation and a repeat local-model run are pending.

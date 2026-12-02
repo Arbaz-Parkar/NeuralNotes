@@ -32,6 +32,13 @@ The full suite passed: 316 tests, 86.07% coverage. Ruff formatting passed; lint 
 
 References: [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api), [LangGraph streaming](https://docs.langchain.com/oss/python/langgraph/streaming), and [Ollama structured outputs](https://github.com/ollama/ollama/blob/main/docs/api.md#structured-outputs).
 
+## MCP retrieval server
+
+- Added `neuralnotes.research.mcp_server`, an MCP v2 stdio server exposing `search_workspace_notes` and `read_workspace_passage`.
+- Both tools require an explicit workspace UUID and delegate to the existing allow-listed retrieval functions. The database engine is created in the server lifespan and disposed at shutdown; calls use short-lived sessions.
+- Added the pinned `mcp==2.0.0` runtime dependency and setup instructions in [the MCP guide](../mcp.md).
+- Ruff and the full test suite passed locally: 316 tests, 84.77% coverage. Launching the module entered the stdio read loop; it was stopped with Ctrl+C.
+
 ## Interview questions
 
 1. **Why keep the tool set small?** A narrow allow-list reduces the actions an agent can take and makes permissions and tests easier to reason about.
