@@ -55,6 +55,7 @@ class OllamaResearchCallbacks:
         base_url: str = "http://127.0.0.1:11434",
         timeout_seconds: float = 120.0,
         max_output_tokens: int = 512,
+        synthesis_max_output_tokens: int | None = None,
         daily_output_token_budget: int = 0,
         budget: DailyOutputTokenBudget | None = None,
         deadline: ResearchDeadline | None = None,
@@ -67,12 +68,17 @@ class OllamaResearchCallbacks:
             raise ValueError("timeout_seconds must be greater than zero.")
         if max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be greater than zero.")
+        if synthesis_max_output_tokens is not None and synthesis_max_output_tokens <= 0:
+            raise ValueError("synthesis_max_output_tokens must be greater than zero.")
         if daily_output_token_budget < 0:
             raise ValueError("daily_output_token_budget must not be negative.")
         self._model_name = model_name
         self._endpoint = f"{base_url.rstrip('/')}/api/chat"
         self._timeout_seconds = timeout_seconds
         self._max_output_tokens = max_output_tokens
+        self._synthesis_max_output_tokens = (
+            synthesis_max_output_tokens or max_output_tokens
+        )
         self._daily_output_token_budget = daily_output_token_budget
         self._budget = budget or shared_daily_output_token_budget
         self._deadline = deadline
@@ -80,7 +86,7 @@ class OllamaResearchCallbacks:
             model_name=model_name,
             base_url=base_url,
             timeout_seconds=timeout_seconds,
-            max_output_tokens=max_output_tokens,
+            max_output_tokens=self._synthesis_max_output_tokens,
             daily_output_token_budget=daily_output_token_budget,
             budget=self._budget,
             timeout_provider=(

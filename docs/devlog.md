@@ -2,6 +2,8 @@
 
 ## 2026-11-30
 
+- The first real `POST /v1/research` smoke run failed during synthesis. A valid `/v1/answer` run succeeded, while the research trace showed EOF in JSON mid-string, consistent with output truncation. Raised the research synthesis output cap separately to 1,024 tokens by default; ordinary answer generation remains capped at 512. Validation and a repeat local-model run are pending.
+
 - Added PostgreSQL-backed LangGraph checkpoint persistence for research runs, using the existing database URL and lazy pool initialization. Each streamed run has a unique thread id returned in `X-Research-Thread-ID`; the API closes the saver pool at shutdown.
 - Enabled strict LangGraph MessagePack deserialization before graph imports to limit checkpoint reconstruction to approved types.
 - Installed and verified `langgraph-checkpoint-postgres==3.2.1` and `PostgresSaver`; formatting, lint, and test validation are pending.

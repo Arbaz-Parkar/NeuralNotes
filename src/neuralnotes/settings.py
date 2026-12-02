@@ -31,5 +31,6 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     research_timeout_seconds: float = Field(default=300.0, gt=0, le=3_600)
     ollama_max_output_tokens: int = Field(default=512, ge=1, le=4096)
+    research_synthesis_max_output_tokens: int = Field(default=1_024, ge=1, le=4096)
     ollama_daily_output_token_budget: int = Field(default=8192, ge=0, le=10_000_000)
     otel_exporter_endpoint: str | None = None

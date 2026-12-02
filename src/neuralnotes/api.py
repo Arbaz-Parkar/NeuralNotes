@@ -265,6 +265,7 @@ def research_workspace(
         base_url=settings.ollama_base_url,
         timeout_seconds=settings.ollama_timeout_seconds,
         max_output_tokens=settings.ollama_max_output_tokens,
+        synthesis_max_output_tokens=settings.research_synthesis_max_output_tokens,
         daily_output_token_budget=settings.ollama_daily_output_token_budget,
         deadline=deadline,
     )
