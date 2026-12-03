@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-03
+
+- Started the Phase 7 agent evaluation follow-up. The verified golden set has no `multi_hop` category cases, so the research-versus-single-shot comparison does not yet have a valid subset.
+- Prepared five multi-hop development questions by combining existing verified evidence spans. Arbaz inspected the cited source pages, and all five composite questions and answers were confirmed against both spans. Added the cases to `data/evaluation/research_multihop_dev.jsonl` with `verified: true`; the main golden dataset and held-out test split are unchanged.
+- Next: compare research with `/v1/answer` on this five-case dev slice, recording correctness, citation support, latency, and token usage. Treat it as a plumbing pilot, not a quality conclusion.
+- Next: use this five-case dev slice for a small research-versus-`/v1/answer` comparison, recording correctness, citation support, latency, and token usage. Treat it as a plumbing pilot, not a quality conclusion.
+
 ## 2026-12-02
 
 - Added a local MCP v2 stdio server with workspace-scoped search and passage-reading tools, reusing the research retrieval helpers. The pinned SDK import was verified; Ruff passed and the full suite passed with 316 tests and 84.77% coverage.
