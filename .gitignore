@@ -21,6 +21,11 @@ htmlcov/
 .env.*
 !.env.example
 
+# Private project planning document; do not commit
+project.md
+Project.md
+PROJECT.md
+
 # Downloaded documents, local databases, vectors, and model artifacts
 data/raw/
 data/processed/
