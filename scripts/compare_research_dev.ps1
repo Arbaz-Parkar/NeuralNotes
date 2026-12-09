@@ -1,7 +1,10 @@
 param(
     [string]$WorkspaceId = "11111111-1111-4111-8111-111111111111",
     [string]$InputPath = "data\evaluation\research_multihop_dev.jsonl",
-    [string]$OutputPath = ""
+    [string]$OutputPath = "",
+    [string]$QueryId = "",
+    [ValidateSet("both", "answer", "research")]
+    [string]$Mode = "both"
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,6 +27,13 @@ $cases = Get-Content -LiteralPath $InputPath |
     Where-Object { $_.Trim() } |
     ForEach-Object { $_ | ConvertFrom-Json }
 
+if ($QueryId) {
+    $cases = @($cases | Where-Object { $_.query_id -eq $QueryId })
+    if ($cases.Count -eq 0) {
+        throw "No evaluation case found with query_id '$QueryId'."
+    }
+}
+
 $stopAfterError = $false
 
 foreach ($case in $cases) {
@@ -33,7 +43,8 @@ foreach ($case in $cases) {
         top_k = 1
     } | ConvertTo-Json
 
-    foreach ($mode in @("answer", "research")) {
+    $modes = if ($Mode -eq "both") { @("answer", "research") } else { @($Mode) }
+    foreach ($mode in $modes) {
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
 
         try {

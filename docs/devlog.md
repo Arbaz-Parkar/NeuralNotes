@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-09
+
+- Ran a manual research-versus-single-shot pilot on four verified multi-hop development questions. Mean latency was 35.2 seconds for `/v1/answer` and 150.3 seconds for `/v1/research`; the research outputs also showed source-mixing errors. The fifth research request was stopped by the daily output-token budget (`8720 > 8192`). See `docs/experiments/research_vs_answer_pilot.md`; token usage was not captured, and these results are exploratory.
+- Added `-QueryId` and `-Mode` options to `scripts/compare_research_dev.ps1` so the remaining fifth research call can be collected without repeating its single-shot call after the budget resets.
+
 ## 2026-12-03
 
 - Started the Phase 7 agent evaluation follow-up. The verified golden set has no `multi_hop` category cases, so the research-versus-single-shot comparison does not yet have a valid subset.
