@@ -46,7 +46,52 @@ and answer-relevance failure, not as a fully correct answer.
 - The questions are a locally assembled development slice; the results do not
   establish general answer quality.
 
-The comparison plumbing is complete. A useful follow-up is to investigate why
-research synthesis mixes evidence from other documents and to add token usage
-to saved comparison records before running a larger, pre-reviewed dev sample.
-Keep this report scoped as a development pilot.
+The comparison plumbing is complete. A targeted prompt revision is now in
+place based on this trace; rerun only this development case after validation to
+check whether planning stays within scope and retrieval stops adding unrelated
+sources. This single-case check will not establish broad quality improvement.
+Token usage remains unavailable in the saved comparison records.
+
+## Retrieval trace diagnosis
+
+A diagnostic rerun of `research-mh-dev-005` exposed the source of the observed
+mixing. The planner added unrequested questions about BERGEN's metrics and
+reproducibility. Those searches retrieved two unrelated papers (`2024.emnlp-
+main.981` and `2025.findings-naacl.157`). Refinement added further side topics,
+and the grader still marked evidence insufficient after two refinements. The
+final synthesis prompt explicitly asked the model to address every search
+aspect, allowing it to attribute retrieved facts from other works to BERGEN.
+The graph's workspace scoping remained in effect; this was cross-document
+retrieval within the same workspace, followed by scope expansion in planning
+and synthesis.
+
+The research prompts are now versioned as `research-v2` and tell planning,
+grading, refinement, and synthesis to stay within the original question's scope
+and named subject. In one diagnostic rerun, the planner produced two focused
+questions and all returned hits came from the BERGEN paper. The answer stayed on
+topic but did not explicitly explain that inconsistent setups make comparison
+and component analysis difficult. The grader still requested two refinements,
+which repeated searches and added no new evidence. This is a single-case
+diagnostic, not evidence of general quality improvement. The graph now tracks
+searched subquestions and stops refining when a later retrieval round adds no
+new chunk.
+
+After that control-flow change, another diagnostic rerun retrieved two BERGEN
+passages in round one. In round two, it searched only the two new refinement
+questions; both returned chunks already in evidence, so the graph reported
+`new_evidence_count: 0` and stopped with `no_new_evidence`. The final answer
+stayed on the BERGEN topic and contained no claims from the other papers seen
+in the earlier run. Claim review confirmed that all three citations point to
+BERGEN's paper. The library and 500+ experiments claims are supported, but the
+answer does not clearly state that inconsistent setups make comparison and
+component impact difficult. With `top_k=1`, retrieval found passages about the
+library and experiments but missed the passage that states this problem. This
+is one development case; latency was 156.8 seconds, and single-run timings are
+not a performance comparison. A retrieval-only query using the terms
+"inconsistent benchmarking," "compare RAG approaches," and "impact of each
+component" ranked the missing passage first (score 24.25, page 1) at `top_k=10`.
+This indicates the passage is indexed and retrievable, while the agent's broad
+planner wording did not surface it in its `top_k=1` search. This is a query
+formulation/retrieval issue, not missing corpus data. The next check is to
+compare the agent's original subquestion with this focused wording using the
+search endpoint, then decide whether query refinement belongs in the graph.

@@ -1,5 +1,17 @@
 # NeuralNotes
 
+## Current progress — Day 41
+
+NeuralNotes is a local research workspace for searching technical papers and generating answers with source citations. The current work is focused on Phase 7: the LangGraph research workflow and MCP server.
+
+- The research API and MCP server have been exercised locally; the MCP Inspector connected and listed the server's tools and resources.
+- A five-question multi-hop development set is being used for an exploratory single-shot versus research-mode comparison. These are development checks, not benchmark results.
+- In the latest BERGEN case, research mode stayed on the target paper and stopped after refinement returned no new evidence. Its answer cited passages from BERGEN, but omitted the specific benchmarking inconsistency in the reference answer.
+- A search-only follow-up found that missing passage at rank 1 when the query used the paper's wording (score 24.25, page 1). This suggests the passage is indexed and the research planner's broad query wording needs attention.
+- The pilot is small and includes one run per mode per case; it does not establish a quality or latency advantage. More evaluation and a targeted planner follow-up remain.
+
+See [`docs/experiments/research_vs_answer_pilot.md`](docs/experiments/research_vs_answer_pilot.md) for the exploratory comparison and [`docs/devlog.md`](docs/devlog.md) for the latest work log.
+
 > **Project status — 2 December 2026:** The project supports document
 > ingestion, workspace-scoped BM25 retrieval, cited Ollama answers, a bounded
 > LangGraph research workflow, and a local stdio MCP server. Research runs

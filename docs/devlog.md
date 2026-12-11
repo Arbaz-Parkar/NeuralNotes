@@ -1,9 +1,15 @@
 # Development log
 
+## 2026-12-11 — retrieval follow-up
+
+- A search-only query using the paper's wording ranked the BERGEN passage about inconsistent benchmarking first (score 24.25, page 1). The passage is indexed; the research planner's broad subquestion with `top_k=1` did not retrieve it. This points to query formulation as the remaining issue in this case. No LLM call was made. Next: decide whether to refine research subquestions toward the key entities and relation in the user question, then validate with a focused dev run.
+
 ## 2026-12-11
 
 - Completed the fifth pair in the research-versus-single-shot pilot. Single-shot abstained with an empty answer; research answered the central BERGEN question but added unrelated, cross-paper claims. Latency was 18.3 s and 176.7 s, respectively. The five-case means are 31.8 s and 155.6 s; token usage was not captured. Updated `docs/experiments/research_vs_answer_pilot.md`; findings remain exploratory.
-- Next: investigate source mixing in research synthesis and record token usage before expanding the evaluation sample.
+- Added per-subquestion retrieval provenance to research SSE retrieval events: retrieval round, subquestion, hit count, and each hit's chunk id, document id, and score. Passage text is omitted. Updated the comparison script to save streamed step events in each JSONL record. Formatting and tests have not yet been run.
+- The diagnostic trace showed the planner/refiner introduced unrequested BERGEN metrics and reproducibility questions, retrieving passages from unrelated papers; synthesis was then instructed to answer every added aspect. Bumped the research prompt to `research-v2` and constrained planning, grading, refinement, and synthesis to the original question and named subject. In one rerun, the two planned searches retrieved only the BERGEN paper and the answer stayed on topic, but the grader continued refining and repeated the same evidence.
+- Updated the graph to search only newly proposed subquestions and stop after a later retrieval round yields no new chunks. Retrieval SSE events now report the new-evidence count. A diagnostic rerun retrieved only two BERGEN passages and stopped after refinement produced no new evidence; the answer stayed on topic but omitted the benchmarking-inconsistency detail. One case only; the 156.8 s latency is not a performance comparison. Formatting/lint still need confirmation; tests have not been run. Next: review claim-level citations and validate the pending code changes.
 
 ## 2026-12-09
 
