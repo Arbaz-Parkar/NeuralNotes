@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-11
+
+- Completed the fifth pair in the research-versus-single-shot pilot. Single-shot abstained with an empty answer; research answered the central BERGEN question but added unrelated, cross-paper claims. Latency was 18.3 s and 176.7 s, respectively. The five-case means are 31.8 s and 155.6 s; token usage was not captured. Updated `docs/experiments/research_vs_answer_pilot.md`; findings remain exploratory.
+- Next: investigate source mixing in research synthesis and record token usage before expanding the evaluation sample.
+
 ## 2026-12-09
 
 - Ran a manual research-versus-single-shot pilot on four verified multi-hop development questions. Mean latency was 35.2 seconds for `/v1/answer` and 150.3 seconds for `/v1/research`; the research outputs also showed source-mixing errors. The fifth research request was stopped by the daily output-token budget (`8720 > 8192`). See `docs/experiments/research_vs_answer_pilot.md`; token usage was not captured, and these results are exploratory.
