@@ -1,18 +1,6 @@
 # NeuralNotes
 
-## Current progress — Day 41
-
-NeuralNotes is a local research workspace for searching technical papers and generating answers with source citations. The current work is focused on Phase 7: the LangGraph research workflow and MCP server.
-
-- The research API and MCP server have been exercised locally; the MCP Inspector connected and listed the server's tools and resources.
-- A five-question multi-hop development set is being used for an exploratory single-shot versus research-mode comparison. These are development checks, not benchmark results.
-- In the latest BERGEN case, research mode stayed on the target paper and stopped after refinement returned no new evidence. Its answer cited passages from BERGEN, but omitted the specific benchmarking inconsistency in the reference answer.
-- A search-only follow-up found that missing passage at rank 1 when the query used the paper's wording (score 24.25, page 1). This suggests the passage is indexed and the research planner's broad query wording needs attention.
-- The pilot is small and includes one run per mode per case; it does not establish a quality or latency advantage. More evaluation and a targeted planner follow-up remain.
-
-See [`docs/experiments/research_vs_answer_pilot.md`](docs/experiments/research_vs_answer_pilot.md) for the exploratory comparison and [`docs/devlog.md`](docs/devlog.md) for the latest work log.
-
-> **Project status — 2 December 2026:** The project supports document
+> **Project status — 11 December 2026:** The project supports document
 > ingestion, workspace-scoped BM25 retrieval, cited Ollama answers, a bounded
 > LangGraph research workflow, and a local stdio MCP server. Research runs
 > stream progress, use PostgreSQL checkpoints, and have a configurable wall
@@ -20,8 +8,17 @@ See [`docs/experiments/research_vs_answer_pilot.md`](docs/experiments/research_v
 > budget. Structural citation checks and traces are implemented; they do not
 > prove semantic support. One reviewer labeled 40 claims supported and 18
 > answers fully supported. This small sample is
-> exploratory, not broad quality evidence. Larger semantic evaluation, UI,
-> security hardening, and deployment remain open.
+> exploratory, not broad quality evidence. A five-question multi-hop
+> development set is being used for an exploratory single-shot versus research
+> comparison, not as a benchmark. In the latest BERGEN case, research stayed on
+> the target paper, cited passages from that paper, and stopped when refinement
+> found no new evidence, but it missed the specific benchmarking-inconsistency
+> detail in the reference answer. A search-only query using the paper's wording
+> ranked that passage first (score 24.25, page 1), indicating the passage is
+> indexed and the planner's broad query wording needs attention. The pilot is
+> small and does not establish a quality or latency advantage. Larger semantic
+> evaluation, UI, security hardening, and deployment remain open. See the
+> [research comparison notes](docs/experiments/research_vs_answer_pilot.md).
 
 ## Auditing answer grounding
 
