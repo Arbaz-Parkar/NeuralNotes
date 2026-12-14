@@ -3,6 +3,8 @@ param(
     [string]$InputPath = "data\evaluation\research_multihop_dev.jsonl",
     [string]$OutputPath = "",
     [string]$QueryId = "",
+    [ValidateRange(1, 20)]
+    [int]$TopK = 1,
     [ValidateSet("both", "answer", "research")]
     [string]$Mode = "both"
 )
@@ -40,7 +42,7 @@ foreach ($case in $cases) {
     $body = @{
         workspace_id = $WorkspaceId
         query = $case.question
-        top_k = 1
+        top_k = $TopK
     } | ConvertTo-Json
 
     $modes = if ($Mode -eq "both") { @("answer", "research") } else { @($Mode) }
@@ -98,6 +100,7 @@ foreach ($case in $cases) {
             $record = [pscustomobject]@{
                 query_id = $case.query_id
                 mode = $mode
+                top_k = $TopK
                 reference_answer = $case.reference_answer
                 elapsed_ms = [math]::Round($timer.Elapsed.TotalMilliseconds)
                 answer = $payload.answer
@@ -111,6 +114,7 @@ foreach ($case in $cases) {
             $record = [pscustomobject]@{
                 query_id = $case.query_id
                 mode = $mode
+                top_k = $TopK
                 reference_answer = $case.reference_answer
                 elapsed_ms = [math]::Round($timer.Elapsed.TotalMilliseconds)
                 answer = $null

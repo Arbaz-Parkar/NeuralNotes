@@ -1,6 +1,6 @@
 # NeuralNotes
 
-> **Project status — 11 December 2026:** The project supports document
+> **Project status — 14 December 2026:** The project supports document
 > ingestion, workspace-scoped BM25 retrieval, cited Ollama answers, a bounded
 > LangGraph research workflow, and a local stdio MCP server. Research runs
 > stream progress, use PostgreSQL checkpoints, and have a configurable wall
@@ -13,11 +13,20 @@
 > comparison, not as a benchmark. In the latest BERGEN case, research stayed on
 > the target paper, cited passages from that paper, and stopped when refinement
 > found no new evidence, but it missed the specific benchmarking-inconsistency
-> detail in the reference answer. A search-only query using the paper's wording
-> ranked that passage first (score 24.25, page 1), indicating the passage is
-> indexed and the planner's broad query wording needs attention. The pilot is
-> small and does not establish a quality or latency advantage. Larger semantic
-> evaluation, UI, security hardening, and deployment remain open. See the
+> detail in the reference answer. The `research-v3` prompt did not change the
+> planner's queries in the targeted rerun. Search-only ranking showed the key
+> BERGEN passage at rank 2 for a comparison-focused query. In one research run
+> at `top_k=3`, the answer included the inconsistent-evaluation problem and
+> cited BERGEN passages. A refinement search retrieved one passage from another
+> paper, but it was not cited in the final answer. Manual review found the
+> `research-v4` answer's core claims about inconsistent setups, the library, and
+> 500+ experiments are supported by citations. Review found unsupported extra
+> details about reproducibility and model architectures, so citation grounding
+> remains imperfect. One refinement search retrieved another paper, but it was
+> not cited in the final answer. This is one development case,
+> not evidence of general improvement; its 111.6-second latency is not a
+> performance comparison. Larger semantic evaluation, UI, security hardening,
+> and deployment remain open. See the
 > [research comparison notes](docs/experiments/research_vs_answer_pilot.md).
 
 ## Auditing answer grounding

@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-14
+
+- Continued the Phase 7 research-mode follow-up. Bumped the research prompt to `research-v3`; the planner now preserves the original question's key entity and relationship and may add one close wording variant for retrieval without guessing answer facts. No tests or model calls have been run for this prompt change. Next: run only `research-mh-dev-005` in research mode and inspect the planned queries, retrieved provenance, and citations.
+- The `research-v3` diagnostic returned the same two initial subquestions and evidence chunks, then stopped after refinement found no new evidence. A retrieval-only `top_k=10` check ranked the key BERGEN passage second and a supporting inconsistent-setups passage third for a comparison-focused query. The runner now accepts and records `-TopK` (default 1). With `top_k=3`, the v3 answer included the inconsistent-evaluation problem and cited BERGEN; refinement also retrieved one unrelated paper, which was not cited. Manual review of the v3 answer found its first two claims supported and its third over-detailed. The v4 answer's core claims about inconsistent setups, the library, and 500+ experiments are supported, but its citations do not directly support the added "lack of reproducibility" or "wide range of model architectures" details. The synthesis change narrowed one claim but did not remove all unsupported details. This remains a one-case exploratory check. Next: preserve this limitation in the report and commit the reviewed Phase 7 changes; do not present the run as a general quality or latency improvement.
+
 ## 2026-12-11 — retrieval follow-up
 
 - A search-only query using the paper's wording ranked the BERGEN passage about inconsistent benchmarking first (score 24.25, page 1). The passage is indexed; the research planner's broad subquestion with `top_k=1` did not retrieve it. This points to query formulation as the remaining issue in this case. No LLM call was made. Next: decide whether to refine research subquestions toward the key entities and relation in the user question, then validate with a focused dev run.

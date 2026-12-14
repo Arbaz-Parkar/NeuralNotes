@@ -91,7 +91,17 @@ not a performance comparison. A retrieval-only query using the terms
 "inconsistent benchmarking," "compare RAG approaches," and "impact of each
 component" ranked the missing passage first (score 24.25, page 1) at `top_k=10`.
 This indicates the passage is indexed and retrievable, while the agent's broad
-planner wording did not surface it in its `top_k=1` search. This is a query
-formulation/retrieval issue, not missing corpus data. The next check is to
-compare the agent's original subquestion with this focused wording using the
-search endpoint, then decide whether query refinement belongs in the graph.
+planner wording did not surface it in its `top_k=1` search. A targeted research
+run with `top_k=3` then included the BERGEN page 2 passage about inconsistent
+setups and component impact. Its answer stated that inconsistent evaluation
+setups prevent systematic comparison and described BERGEN's standardization
+library. Manual review of the `research-v4` answer found its core claims about
+inconsistent evaluation setups, the standardizing library, and 500+ experiments
+supported by the cited passages. Two details remain unsupported by their
+attached citations: the claim that the problem includes a lack of reproducibility,
+and the claim that BERGEN supports a wide range of model architectures. A
+refinement search also retrieved a passage from another paper, which did not
+appear in the final citations. The synthesis guidance reduced one earlier
+overlong capability list but did not remove all unsupported detail. This is
+one development case, not evidence of general improvement.
+The run took 111.6 seconds; single-run latency is not a performance comparison.

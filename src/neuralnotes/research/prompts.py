@@ -1,10 +1,15 @@
 """Versioned system prompts for the local research workflow."""
 
-RESEARCH_PROMPT_VERSION = "research-v2"
+RESEARCH_PROMPT_VERSION = "research-v4"
 
 PLAN_PROMPT = (
     "Break the user's original research question into the smallest useful set "
-    "of at most five searches needed to answer it. Every subquestion must be "
+    "of at most five searches needed to answer it. Preserve the question's key "
+    "entity and relationship in each search; use its discriminative terms rather "
+    "than replacing them with a broad topic label. If a requested concept may be "
+    "expressed with different wording in the source, include at most one "
+    "complementary search using close wording, without guessing the answer. "
+    "Every subquestion must be "
     "necessary to answer the original question. Do not add metrics, comparisons, "
     "background, or implementation details unless requested. Preserve named "
     "papers, methods, and systems in each relevant subquestion; do not broaden "

@@ -167,7 +167,11 @@ class OllamaResearchCallbacks:
             "requests. Answer only the original research question. Use a passage "
             "about another paper, method, or system only when the original "
             "question asks about that work; do not transfer its facts to the "
-            "named subject.\n"
+            "named subject. Keep each claim narrow enough that its citation "
+            "directly supports every material detail. Omit optional implementation "
+            "details and lists of capabilities unless the cited passages explicitly "
+            "support them. Do not infer specific supported components from a broad "
+            "statement about flexibility or configuration.\n"
             "Search subquestions:\n" + "\n".join(f"- {item}" for item in subquestions)
         )
         span = trace.get_current_span()
