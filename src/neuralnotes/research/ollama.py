@@ -163,9 +163,18 @@ class OllamaResearchCallbacks:
         """Generate final cited claims through the existing answer contract."""
         synthesis_question = (
             f"Research question: {question}\n"
-            "Address these research aspects where evidence is available:\n"
-            + "\n".join(f"- {item}" for item in subquestions)
+            "The following subquestions are internal search aids, not extra "
+            "requests. Answer only the original research question. Use a passage "
+            "about another paper, method, or system only when the original "
+            "question asks about that work; do not transfer its facts to the "
+            "named subject.\n"
+            "Search subquestions:\n" + "\n".join(f"- {item}" for item in subquestions)
         )
+        span = trace.get_current_span()
+        if span.is_recording():
+            span.set_attribute(
+                "research.synthesis.prompt.version", RESEARCH_PROMPT_VERSION
+            )
         self._check_deadline()
         answer = self._answer_generator.generate(synthesis_question, passages)
         self._check_deadline()

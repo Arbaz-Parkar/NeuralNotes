@@ -38,6 +38,10 @@ class ResearchState(TypedDict, total=False):
     question: str
     subquestions: tuple[str, ...]
     evidence: tuple[ResearchSearchHit, ...]
+    searched_subquestions: tuple[str, ...]
+    retrieval_round: int
+    retrieval_trace: tuple[dict[str, object], ...]
+    new_evidence_count: int
     refinement_count: int
     assessment: EvidenceAssessment
     stop_reason: str
@@ -87,6 +91,10 @@ def build_research_graph(
         return {
             "subquestions": questions,
             "evidence": (),
+            "searched_subquestions": (),
+            "retrieval_round": 0,
+            "retrieval_trace": (),
+            "new_evidence_count": 0,
             "refinement_count": 0,
         }
 
@@ -94,15 +102,47 @@ def build_research_graph(
         evidence_by_id = {
             hit.passage.chunk_id: hit for hit in state.get("evidence", ())
         }
-        for subquestion in state["subquestions"]:
-            for hit in search_notes(
+        searched_subquestions = state.get("searched_subquestions", ())
+        searched_set = set(searched_subquestions)
+        pending_subquestions = tuple(
+            question
+            for question in state["subquestions"]
+            if question not in searched_set
+        )
+        retrieval_trace: list[dict[str, object]] = []
+        new_evidence_count = 0
+        for subquestion in pending_subquestions:
+            hits = search_notes(
                 session,
                 state["workspace_id"],
                 subquestion,
                 top_k=top_k,
-            ):
-                evidence_by_id.setdefault(hit.passage.chunk_id, hit)
-        return {"evidence": tuple(evidence_by_id.values())}
+            )
+            retrieval_trace.append(
+                {
+                    "subquestion": subquestion,
+                    "hit_count": len(hits),
+                    "hits": tuple(
+                        {
+                            "chunk_id": hit.passage.chunk_id,
+                            "document_id": hit.passage.document_id,
+                            "score": hit.score,
+                        }
+                        for hit in hits
+                    ),
+                }
+            )
+            for hit in hits:
+                if hit.passage.chunk_id not in evidence_by_id:
+                    evidence_by_id[hit.passage.chunk_id] = hit
+                    new_evidence_count += 1
+        return {
+            "evidence": tuple(evidence_by_id.values()),
+            "searched_subquestions": (searched_subquestions + pending_subquestions),
+            "retrieval_round": state.get("retrieval_round", 0) + 1,
+            "retrieval_trace": tuple(retrieval_trace),
+            "new_evidence_count": new_evidence_count,
+        }
 
     def grade(state: ResearchState) -> dict[str, object]:
         assessment = grade_evidence(
@@ -110,6 +150,11 @@ def build_research_graph(
         )
         if assessment.sufficient:
             stop_reason = "evidence_sufficient"
+        elif (
+            state.get("retrieval_round", 0) > 1
+            and state.get("new_evidence_count", 0) == 0
+        ):
+            stop_reason = "no_new_evidence"
         elif state.get("refinement_count", 0) >= max_refinements:
             stop_reason = "refinement_limit_reached"
         else:

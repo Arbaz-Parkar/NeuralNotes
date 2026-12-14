@@ -310,6 +310,15 @@ def research_workspace(
                             event_payload["evidence_count"] = len(
                                 update.get("evidence", ())
                             )
+                            event_payload["new_evidence_count"] = update.get(
+                                "new_evidence_count", 0
+                            )
+                            event_payload["retrieval_round"] = update.get(
+                                "retrieval_round", 1
+                            )
+                            event_payload["subquestion_results"] = update.get(
+                                "retrieval_trace", ()
+                            )
                         elif node_name == "grade":
                             assessment = update.get("assessment")
                             if assessment is not None:

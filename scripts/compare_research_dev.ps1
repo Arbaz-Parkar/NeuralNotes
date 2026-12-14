@@ -46,6 +46,7 @@ foreach ($case in $cases) {
     $modes = if ($Mode -eq "both") { @("answer", "research") } else { @($Mode) }
     foreach ($mode in $modes) {
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
+        $stepEvents = @()
 
         try {
             $response = Invoke-WebRequest `
@@ -62,6 +63,16 @@ foreach ($case in $cases) {
             } else {
                 $normalizedContent = $response.Content -replace "\r\n", "`n"
                 $blocks = $normalizedContent -split "`n{2,}"
+                $stepEvents = @(
+                    foreach ($block in $blocks) {
+                        if ($block -match "(?m)^event: step$") {
+                            $stepDataLine = ($block -split "`n" |
+                                Where-Object { $_ -match "^data: " } |
+                                Select-Object -First 1) -replace "^data: ", ""
+                            $stepDataLine | ConvertFrom-Json
+                        }
+                    }
+                )
                 $eventBlock = $blocks |
                     Where-Object { $_ -match "(?m)^event: (result|error)$" } |
                     Select-Object -First 1
@@ -92,6 +103,7 @@ foreach ($case in $cases) {
                 answer = $payload.answer
                 abstained = $payload.abstained
                 claims = $payload.claims
+                steps = $stepEvents
                 error = $null
             }
         } catch {
@@ -104,6 +116,7 @@ foreach ($case in $cases) {
                 answer = $null
                 abstained = $null
                 claims = @()
+                steps = $stepEvents
                 error = $_.Exception.Message
             }
             $stopAfterError = $true
