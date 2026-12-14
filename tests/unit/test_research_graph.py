@@ -97,7 +97,6 @@ def test_research_graph_refines_and_stops_at_hard_limit(monkeypatch):
 
     assert retrieval_calls == [
         "How are questions encoded?",
-        "How are questions encoded?",
         "How are passages encoded?",
     ]
     assert result["refinement_count"] == 1

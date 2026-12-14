@@ -342,11 +342,15 @@ def test_research_endpoint_streams_safe_progress_and_cited_result(monkeypatch):
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["X-Research-Prompt-Version"]
     assert response.headers["X-Research-Thread-ID"]
-    retrieve_event = (
-        'event: step\ndata: {"step": "retrieve", '
-        '"status": "completed", "evidence_count": 1}'
+    retrieve_event = next(
+        event
+        for event in response.text.split("\n\n")
+        if event.startswith('event: step\ndata: {"step": "retrieve"')
     )
-    assert retrieve_event in response.text
+    assert '"status": "completed"' in retrieve_event
+    assert '"evidence_count": 1' in retrieve_event
+    assert '"new_evidence_count": 1' in retrieve_event
+    assert '"retrieval_round": 1' in retrieve_event
     before_result = response.text.split("event: result", maxsplit=1)[0]
     assert secret_passage not in before_result
     assert secret_passage in response.text
